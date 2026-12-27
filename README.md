@@ -26,6 +26,10 @@ Built around the problems that show up when an engineer sits next to a sales tea
 
 All of them sit on one MCP server, so any MCP client can use them.
 
+## Deployment
+
+Target: AWS. Lambda behind an authenticated HTTPS endpoint, DynamoDB for approvals and the audit log, Secrets Manager for credentials, Terraform for infrastructure and GitHub Actions with OIDC for releases. Status: planned.
+
 ## Setup
 
 1. In Salesforce, create an External Client App, enable the client credentials flow and pick the user it runs as. That user's permissions are the limit of what the tools can see.
