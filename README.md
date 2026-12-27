@@ -15,7 +15,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 
 | Tool | What it does | Status |
 |---|---|---|
-| Connection | OAuth 2.0 client credentials and SOQL queries with pagination | In progress |
+| Connection | OAuth 2.0 client credentials and SOQL queries with pagination | Done |
 | Pipeline Watch | Flags stalled or incomplete opportunities and posts a Monday summary | Planned |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Planned |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Planned |
@@ -25,3 +25,14 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Case Triage | Classifies support cases and drafts the reply | Planned |
 
 All of them sit on one MCP server, so any MCP client can use them.
+
+## Setup
+
+1. In Salesforce, create an External Client App, enable the client credentials flow and pick the user it runs as. That user's permissions are the limit of what the tools can see.
+2. Copy `.env.example` to `.env`, fill it in and load it into your shell.
+3. Install and test:
+
+```bash
+pip install -e '.[dev]'
+pytest
+```
