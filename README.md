@@ -28,7 +28,7 @@ All of them sit on one MCP server, so any MCP client can use them.
 
 ## Deployment
 
-Target: AWS. Lambda behind an authenticated HTTPS endpoint, DynamoDB for approvals and the audit log, Secrets Manager for credentials, Terraform for infrastructure and GitHub Actions with OIDC for releases. Status: planned.
+Target: AWS. Lambda behind an authenticated HTTPS endpoint, DynamoDB for approvals and the audit log, Secrets Manager for credentials, Terraform for infrastructure and GitHub Actions with OIDC for releases. Status: planned. Full design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Setup
 
