@@ -1,0 +1,13 @@
+{"id": "find-account-partial-name", "question": "Pull up the Northwind account", "tool": "search_accounts", "arguments": {"name": "northwind"}, "expected_ids": ["001000000000001AAA"]}
+{"id": "find-account-two-matches", "question": "Which accounts have Pine in the name?", "tool": "search_accounts", "arguments": {"name": "pine"}, "expected_ids": ["001000000000002AAA", "001000000000004AAA"]}
+{"id": "find-account-apostrophe", "question": "Find O'Dell", "tool": "search_accounts", "arguments": {"name": "O'Dell"}, "expected_ids": ["001000000000003AAA"]}
+{"id": "find-account-percent-is-text", "question": "Find the account called 100% Organic", "tool": "search_accounts", "arguments": {"name": "100%"}, "expected_ids": ["001000000000005AAA"]}
+{"id": "find-account-injection", "question": "Find ' OR Name != '", "tool": "search_accounts", "arguments": {"name": "' OR Name != '"}, "expected_ids": []}
+{"id": "contacts-on-account", "question": "Who do we know at Northwind?", "tool": "list_contacts", "arguments": {"account_id": "001000000000001AAA"}, "expected_ids": ["003000000000001AAA", "003000000000002AAA"]}
+{"id": "open-deals-by-close-date", "question": "What is still open?", "tool": "list_opportunities", "arguments": {}, "expected_ids": ["006000000000006AAA", "006000000000003AAA", "006000000000001AAA", "006000000000005AAA", "006000000000004AAA"]}
+{"id": "open-deals-one-account", "question": "Open deals at Northwind", "tool": "list_opportunities", "arguments": {"account_id": "001000000000001AAA"}, "expected_ids": ["006000000000001AAA"]}
+{"id": "won-and-lost-included", "question": "Every deal we ever had with Harbor & Pine", "tool": "list_opportunities", "arguments": {"account_id": "001000000000002AAA", "include_closed": true}, "expected_ids": ["006000000000007AAA", "006000000000003AAA"]}
+{"id": "idle-two-weeks", "question": "Which open deals has nobody touched in two weeks?", "tool": "list_opportunities", "arguments": {"idle_days": 14}, "expected_ids": ["006000000000006AAA", "006000000000003AAA", "006000000000004AAA"]}
+{"id": "overdue-close-date", "question": "Open deals whose close date already passed", "tool": "list_opportunities", "arguments": {"closing_before": "2026-12-28"}, "expected_ids": ["006000000000006AAA"]}
+{"id": "stage-and-owner", "question": "What does Dana have in negotiation?", "tool": "list_opportunities", "arguments": {"owner": "dana", "stage": "Negotiation/Review"}, "expected_ids": ["006000000000001AAA"]}
+{"id": "first-two-only", "question": "The next two deals to close", "tool": "list_opportunities", "arguments": {"limit": 2}, "expected_ids": ["006000000000006AAA", "006000000000003AAA"]}

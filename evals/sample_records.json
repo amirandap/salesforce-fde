@@ -1,0 +1,189 @@
+{
+  "Account": [
+    {
+      "Id": "001000000000001AAA",
+      "Name": "Northwind Freight",
+      "Industry": "Transportation",
+      "Type": "Customer - Direct",
+      "Website": "https://account1.example.com",
+      "Owner.Name": "Dana Ruiz",
+      "LastActivityDate": "2026-12-22"
+    },
+    {
+      "Id": "001000000000002AAA",
+      "Name": "Harbor & Pine Hotels",
+      "Industry": "Hospitality",
+      "Type": "Customer - Direct",
+      "Website": "https://account2.example.com",
+      "Owner.Name": "Marcus Lee",
+      "LastActivityDate": "2026-11-30"
+    },
+    {
+      "Id": "001000000000003AAA",
+      "Name": "O'Dell Machining",
+      "Industry": "Manufacturing",
+      "Type": "Prospect",
+      "Website": "https://account3.example.com",
+      "Owner.Name": "Dana Ruiz",
+      "LastActivityDate": null
+    },
+    {
+      "Id": "001000000000004AAA",
+      "Name": "Pinecrest Clinics",
+      "Industry": "Healthcare",
+      "Type": "Prospect",
+      "Website": "https://account4.example.com",
+      "Owner.Name": "Priya Shah",
+      "LastActivityDate": "2026-12-19"
+    },
+    {
+      "Id": "001000000000005AAA",
+      "Name": "100% Organic Foods",
+      "Industry": "Retail",
+      "Type": "Customer - Channel",
+      "Website": "https://account5.example.com",
+      "Owner.Name": "Marcus Lee",
+      "LastActivityDate": "2026-10-02"
+    }
+  ],
+  "Contact": [
+    {
+      "Id": "003000000000001AAA",
+      "AccountId": "001000000000001AAA",
+      "Name": "Elena Voss",
+      "Title": "VP Operations",
+      "Email": "contact1@example.com",
+      "Phone": "+1 555 010 0001",
+      "Account.Name": "Northwind Freight"
+    },
+    {
+      "Id": "003000000000002AAA",
+      "AccountId": "001000000000001AAA",
+      "Name": "Tom Akers",
+      "Title": "IT Manager",
+      "Email": "contact2@example.com",
+      "Phone": "+1 555 010 0002",
+      "Account.Name": "Northwind Freight"
+    },
+    {
+      "Id": "003000000000003AAA",
+      "AccountId": "001000000000002AAA",
+      "Name": "Grace Osei",
+      "Title": "CFO",
+      "Email": "contact3@example.com",
+      "Phone": "+1 555 010 0003",
+      "Account.Name": "Harbor & Pine Hotels"
+    },
+    {
+      "Id": "003000000000004AAA",
+      "AccountId": "001000000000003AAA",
+      "Name": "Liam O'Dell",
+      "Title": "Owner",
+      "Email": "contact4@example.com",
+      "Phone": "+1 555 010 0004",
+      "Account.Name": "O'Dell Machining"
+    },
+    {
+      "Id": "003000000000005AAA",
+      "AccountId": "001000000000004AAA",
+      "Name": "Hana Kim",
+      "Title": "Procurement Lead",
+      "Email": "contact5@example.com",
+      "Phone": "+1 555 010 0005",
+      "Account.Name": "Pinecrest Clinics"
+    }
+  ],
+  "Opportunity": [
+    {
+      "Id": "006000000000001AAA",
+      "AccountId": "001000000000001AAA",
+      "Name": "Northwind route planning",
+      "StageName": "Negotiation/Review",
+      "Amount": 84000,
+      "CloseDate": "2027-01-15",
+      "NextStep": "Send redlines",
+      "LastActivityDate": "2026-12-22",
+      "IsClosed": 0,
+      "Account.Name": "Northwind Freight",
+      "Owner.Name": "Dana Ruiz"
+    },
+    {
+      "Id": "006000000000002AAA",
+      "AccountId": "001000000000001AAA",
+      "Name": "Northwind driver app",
+      "StageName": "Closed Won",
+      "Amount": 32000,
+      "CloseDate": "2026-11-20",
+      "NextStep": null,
+      "LastActivityDate": "2026-11-19",
+      "IsClosed": 1,
+      "Account.Name": "Northwind Freight",
+      "Owner.Name": "Dana Ruiz"
+    },
+    {
+      "Id": "006000000000003AAA",
+      "AccountId": "001000000000002AAA",
+      "Name": "Harbor booking integration",
+      "StageName": "Proposal/Price Quote",
+      "Amount": 120000,
+      "CloseDate": "2026-12-31",
+      "NextStep": null,
+      "LastActivityDate": "2026-11-30",
+      "IsClosed": 0,
+      "Account.Name": "Harbor & Pine Hotels",
+      "Owner.Name": "Marcus Lee"
+    },
+    {
+      "Id": "006000000000004AAA",
+      "AccountId": "001000000000003AAA",
+      "Name": "O'Dell shop floor pilot",
+      "StageName": "Qualification",
+      "Amount": 18000,
+      "CloseDate": "2027-03-10",
+      "NextStep": null,
+      "LastActivityDate": null,
+      "IsClosed": 0,
+      "Account.Name": "O'Dell Machining",
+      "Owner.Name": "Dana Ruiz"
+    },
+    {
+      "Id": "006000000000005AAA",
+      "AccountId": "001000000000004AAA",
+      "Name": "Pinecrest intake forms",
+      "StageName": "Negotiation/Review",
+      "Amount": 56000,
+      "CloseDate": "2027-02-05",
+      "NextStep": "Security review",
+      "LastActivityDate": "2026-12-19",
+      "IsClosed": 0,
+      "Account.Name": "Pinecrest Clinics",
+      "Owner.Name": "Priya Shah"
+    },
+    {
+      "Id": "006000000000006AAA",
+      "AccountId": "001000000000005AAA",
+      "Name": "Organic Foods renewal",
+      "StageName": "Proposal/Price Quote",
+      "Amount": 41000,
+      "CloseDate": "2026-12-10",
+      "NextStep": "Call the buyer",
+      "LastActivityDate": "2026-10-02",
+      "IsClosed": 0,
+      "Account.Name": "100% Organic Foods",
+      "Owner.Name": "Marcus Lee"
+    },
+    {
+      "Id": "006000000000007AAA",
+      "AccountId": "001000000000002AAA",
+      "Name": "Harbor loyalty program",
+      "StageName": "Closed Lost",
+      "Amount": 67000,
+      "CloseDate": "2026-09-30",
+      "NextStep": null,
+      "LastActivityDate": "2026-09-28",
+      "IsClosed": 1,
+      "Account.Name": "Harbor & Pine Hotels",
+      "Owner.Name": "Marcus Lee"
+    }
+  ]
+}
