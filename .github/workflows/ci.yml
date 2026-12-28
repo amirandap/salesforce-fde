@@ -23,6 +23,44 @@ jobs:
       - run: pytest
       - run: python -m evals.run
 
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv lock --check
+      - run: docker build -t salesforce-fde:ci .
+      - run: uv run --frozen --no-dev python tests/smoke_image.py salesforce-fde:ci
+
+  infra:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: astral-sh/setup-uv@v6
+      - run: terraform fmt -check -recursive
+      - name: Validate
+        run: |
+          for dir in bootstrap .; do
+            terraform -chdir=$dir init -backend=false -input=false
+            terraform -chdir=$dir validate
+          done
+      - run: terraform test
+      - name: Test the values of every environment
+        run: |
+          terraform init -backend=false -input=false -test-directory=tests/environments
+          for env in dev staging prod; do
+            terraform test -test-directory=tests/environments -var-file=environments/$env.tfvars
+          done
+      - name: Policy checks
+        run: uvx checkov==3.2.* -d . --framework terraform --compact --quiet
+
   secrets:
     runs-on: ubuntu-latest
     steps:
