@@ -1,6 +1,6 @@
 # AWS architecture
 
-Status: design. Nothing here is deployed yet.
+Status: the encryption key, image registry and log groups are written in `infra/`. The rest is design. Nothing is deployed yet.
 
 ```mermaid
 flowchart LR
