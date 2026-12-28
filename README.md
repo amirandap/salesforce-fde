@@ -16,8 +16,10 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Tool | What it does | Status |
 |---|---|---|
 | Connection | OAuth 2.0 client credentials and SOQL queries with pagination | Done |
-| MCP server | Search accounts, list contacts and filter opportunities, read-only and local | Done |
-| Pipeline Watch | Flags stalled or incomplete opportunities and posts a Monday summary | Planned |
+| MCP server | Search accounts, list contacts and filter opportunities, read-only | Done |
+| Remote access | The same tools over HTTP, with an access token on every request | Done |
+| Pipeline Watch | Flags stalled or incomplete opportunities, with the reasons | Done |
+| Monday summary | Posts the Pipeline Watch report in Slack every week | Planned |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Planned |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Planned |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
@@ -57,6 +59,30 @@ docker build -t salesforce-fde .
 | `search_accounts` | Accounts by any part of the name |
 | `list_contacts` | People on an account, with title, email and phone |
 | `list_opportunities` | Deals by account, owner, stage, close date or days without activity |
+| `review_pipeline` | Open deals that need attention, biggest first |
+
+## Pipeline Watch
+
+An open deal is flagged when:
+
+- its close date already passed,
+- it closes within 30 days and has no next step,
+- nobody has logged activity in more than 14 days, or ever,
+- it has no amount.
+
+`WATCH_CLOSING_DAYS` and `WATCH_IDLE_DAYS` change the limits. The same report is available without an AI client:
+
+```bash
+docker run --rm --env-file .env salesforce-fde report --owner dana
+```
+
+## Remote access
+
+`salesforce-fde http` serves the tools at `/mcp`. It does not start without an identity provider, and no request reaches Salesforce unless its token is signed by that issuer, unexpired, meant for this server and carries the required scope. Any OpenID Connect provider with JWT access tokens works. The variables are in `.env.example`.
+
+Everyone who signs in sees what the connected Salesforce user can see, so give that user the least it needs.
+
+Run it behind HTTPS.
 
 ## Development
 
@@ -70,7 +96,7 @@ The evals ask the server real questions against the sample records in `evals/` a
 
 ## Deployment
 
-Target: AWS, with Terraform. The foundation is written and tested without an account: encryption key, image registry and log groups, with typed variables and one file per environment in `infra/environments`. It has not been applied to an AWS account yet. The functions and the authenticated endpoint come next. Full design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Target: AWS, with Terraform. The foundation is written and tested without an account: encryption key, image registry and log groups, with typed variables and one file per environment in `infra/environments`. It has not been applied to an AWS account yet. The functions, their roles and the API in front of them come next. Full design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
 export TF_VAR_aws_account_id=<your account>
