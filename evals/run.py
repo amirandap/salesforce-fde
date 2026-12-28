@@ -50,14 +50,21 @@ async def run_case(client: Client, case: dict) -> dict:
     started = time.perf_counter()
     result = await client.call_tool(case["tool"], case["arguments"])
     error = result.content[0].text if result.is_error else None
-    records = [] if result.is_error else result.structured_content["result"]
+    content = {} if result.is_error else result.structured_content
+    records = content.get("result", content.get("deals", []))
     returned = [record["Id"] for record in records]
+    problems = {record["Id"]: record["Problems"] for record in records if "Problems" in record}
+    expected_problems = case.get("expected_problems", problems)
     return {
         "suite": case["suite"],
         "case": case["id"],
-        "passed": error is None and returned == case["expected_ids"],
+        "passed": error is None
+        and returned == case["expected_ids"]
+        and problems == expected_problems,
         "expected_ids": case["expected_ids"],
         "returned_ids": returned,
+        "expected_problems": expected_problems,
+        "returned_problems": problems,
         "error": error,
         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
     }
@@ -85,8 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     for result in results:
         print(f"{'pass' if result['passed'] else 'FAIL'}  {result['suite']}/{result['case']}")
         if not result["passed"]:
-            print(f"      expected {result['expected_ids']}")
-            print(f"      returned {result['error'] or result['returned_ids']}")
+            print(f"      expected {result['expected_ids']} {result['expected_problems']}")
+            print(f"      returned {result['error'] or result['returned_ids']}", end=" ")
+            print(result["returned_problems"])
     passed = sum(result["passed"] for result in results)
     print(f"{passed} of {len(results)} passed")
 

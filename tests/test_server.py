@@ -32,7 +32,12 @@ def test_every_tool_is_marked_read_only():
             return (await client.list_tools()).tools
 
     tools = asyncio.run(run())
-    assert {t.name for t in tools} == {"search_accounts", "list_contacts", "list_opportunities"}
+    assert {t.name for t in tools} == {
+        "search_accounts",
+        "list_contacts",
+        "list_opportunities",
+        "review_pipeline",
+    }
     assert all(t.annotations.read_only_hint for t in tools)
 
 

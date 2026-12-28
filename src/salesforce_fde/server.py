@@ -1,33 +1,38 @@
-"""MCP server over stdio, for local use with any MCP client."""
+"""The MCP server and its tools. How it is reached lives in cli.py and http.py."""
 
 from collections.abc import Callable
 from datetime import date
-from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import crm
+from . import crm, pipeline
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
-from .config import ConfigError, Settings
+from .config import ConfigError
 
 INSTRUCTIONS = (
     "Read-only access to Salesforce accounts, contacts and opportunities. "
-    "Find the account first, then use its Id to list contacts or opportunities."
+    "Find the account first, then use its Id to list contacts or opportunities. "
+    "To see which deals need attention, use review_pipeline."
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to return")]
 
 
-def build_server(connect: Callable[[], SalesforceClient]) -> MCPServer:
-    server = MCPServer("salesforce-fde", instructions=INSTRUCTIONS)
+def build_server(
+    connect: Callable[[], SalesforceClient],
+    rules: pipeline.Rules | None = None,
+    **options: Any,
+) -> MCPServer:
+    rules = rules or pipeline.Rules()
+    server = MCPServer("salesforce-fde", instructions=INSTRUCTIONS, **options)
 
-    def read(question: Callable[..., list[dict]], **arguments) -> list[dict]:
+    def read(question: Callable[..., Any], **arguments) -> Any:
         try:
             return question(connect(), **arguments)
         except (AuthError, ConfigError, SalesforceError, ValueError) as error:
@@ -75,17 +80,23 @@ def build_server(connect: Callable[[], SalesforceClient]) -> MCPServer:
             limit=limit,
         )
 
+    @server.tool(annotations=READ_ONLY)
+    def review_pipeline(
+        owner: Annotated[str | None, Field(description="Any part of the owner's name")] = None,
+        idle_days: Annotated[
+            int, Field(ge=1, description="Days without activity before a deal is flagged")
+        ] = rules.idle_days,
+        closing_days: Annotated[
+            int, Field(ge=1, description="A deal closing within this many days needs a next step")
+        ] = rules.closing_days,
+        limit: Limit = 50,
+    ) -> pipeline.Report:
+        """Check every open deal and return the ones that need attention, with the reasons.
+
+        The totals count every flagged deal, even when `limit` returns fewer.
+        """
+        chosen = pipeline.Rules(idle_days=idle_days, closing_days=closing_days)
+        report = read(pipeline.review, rules=chosen, owner=owner)
+        return {**report, "deals": report["deals"][:limit]}
+
     return server
-
-
-@lru_cache(maxsize=1)
-def _connect() -> SalesforceClient:
-    return SalesforceClient.from_settings(Settings.from_env())
-
-
-def main() -> None:
-    build_server(_connect).run("stdio")
-
-
-if __name__ == "__main__":
-    main()
