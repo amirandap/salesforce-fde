@@ -41,7 +41,7 @@ def list_opportunities(
     closing_before: date | None = None,
     idle_days: int | None = None,
     include_closed: bool = False,
-    limit: int = 50,
+    limit: int | None = 50,
     today: date | None = None,
 ) -> list[dict]:
     where = []
@@ -65,12 +65,20 @@ def list_opportunities(
 
 
 def _select(
-    client: SalesforceClient, fields: str, table: str, where: list[str], order: str, limit: int
+    client: SalesforceClient,
+    fields: str,
+    table: str,
+    where: list[str],
+    order: str,
+    limit: int | None,
 ) -> list[dict]:
-    if not 1 <= limit <= MAX_ROWS:
+    """Pass limit=None only for reports that need every record."""
+    if limit is not None and not 1 <= limit <= MAX_ROWS:
         raise ValueError(f"limit must be between 1 and {MAX_ROWS}")
     clause = f" WHERE {' AND '.join(where)}" if where else ""
-    query = f"SELECT {fields} FROM {table}{clause} ORDER BY {order} LIMIT {limit}"
+    query = f"SELECT {fields} FROM {table}{clause} ORDER BY {order}"
+    if limit is not None:
+        query += f" LIMIT {limit}"
     return [_flatten(record) for record in client.query(query)]
 
 
