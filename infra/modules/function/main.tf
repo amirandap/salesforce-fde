@@ -25,6 +25,8 @@ data "aws_iam_policy_document" "this" {
   #checkov:skip=CKV_AWS_356:X-Ray does not support resource level permissions
   #checkov:skip=CKV_AWS_111:Same reason
 
+  source_policy_documents = compact([var.extra_policy])
+
   statement {
     sid       = "WriteOwnLogs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -65,6 +67,35 @@ data "aws_iam_policy_document" "this" {
       }
     }
   }
+}
+
+data "aws_iam_policy_document" "queue" {
+  count = var.queue == null ? 0 : 1
+
+  statement {
+    sid       = "TakeMessages"
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = [var.queue.arn]
+  }
+
+  statement {
+    sid       = "ReadMessages"
+    actions   = ["kms:Decrypt"]
+    resources = [var.kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["sqs.${var.region}.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "queue" {
+  count = var.queue == null ? 0 : 1
+
+  name   = "queue"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.queue[0].json
 }
 
 resource "aws_iam_role" "this" {
@@ -123,4 +154,18 @@ resource "aws_lambda_alias" "live" {
   name             = "live"
   function_name    = aws_lambda_function.this.function_name
   function_version = aws_lambda_function.this.version
+}
+
+resource "aws_lambda_event_source_mapping" "queue" {
+  count = var.queue == null ? 0 : 1
+
+  function_name    = aws_lambda_alias.live.arn
+  event_source_arn = var.queue.arn
+  batch_size       = 1
+
+  scaling_config {
+    maximum_concurrency = var.queue.max_concurrency
+  }
+
+  depends_on = [aws_iam_role_policy.queue]
 }

@@ -26,8 +26,19 @@ data "aws_iam_policy_document" "this" {
   }
 
   statement {
+    sid = "UseProjectQueues"
+    actions = [
+      "sqs:DeleteMessage",
+      "sqs:GetQueueAttributes",
+      "sqs:ReceiveMessage",
+      "sqs:SendMessage",
+    ]
+    resources = ["arn:aws:sqs:${local.here}:${var.name}-*"]
+  }
+
+  statement {
     sid       = "UseProjectKey"
-    actions   = ["kms:Decrypt"]
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [var.kms_key_arn]
   }
 

@@ -26,6 +26,21 @@ variable "environment" {
   default     = {}
 }
 
+variable "extra_policy" {
+  description = "Policy document with what only this function needs, as JSON."
+  type        = string
+  default     = null
+}
+
+variable "queue" {
+  description = "Queue whose messages run the function, one at a time."
+  type = object({
+    arn             = string
+    max_concurrency = number
+  })
+  default = null
+}
+
 variable "secret_arns" {
   description = "Secrets this function may read. Nothing else can be read."
   type        = set(string)
