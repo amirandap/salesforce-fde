@@ -1,6 +1,6 @@
 """The read-only questions a sales team asks about its CRM."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from . import soql
 from .client import SalesforceClient
@@ -13,6 +13,11 @@ OPPORTUNITY_FIELDS = (
     "Id, Name, StageName, Amount, CloseDate, NextStep, LastActivityDate, "
     "IsClosed, Account.Name, Owner.Name"
 )
+MEETING_FIELDS = (
+    "Id, Subject, StartDateTime, EndDateTime, Location, AccountId, "
+    "Account.Name, Who.Name, Owner.Name, Owner.Email"
+)
+TASK_FIELDS = "Id, Subject, Status, Priority, ActivityDate, Owner.Name"
 
 
 def search_accounts(client: SalesforceClient, name: str, limit: int = 20) -> list[dict]:
@@ -26,6 +31,14 @@ def search_accounts(client: SalesforceClient, name: str, limit: int = 20) -> lis
         "Name ASC",
         limit,
     )
+
+
+def get_account(client: SalesforceClient, account_id: str) -> dict:
+    where = [f"Id = {soql.record_id(account_id)}"]
+    found = _select(client, ACCOUNT_FIELDS, "Account", where, "Name ASC", 1)
+    if not found:
+        raise ValueError(f"No account with Id {account_id}")
+    return found[0]
 
 
 def list_contacts(client: SalesforceClient, account_id: str, limit: int = 50) -> list[dict]:
@@ -64,6 +77,38 @@ def list_opportunities(
     return _select(client, OPPORTUNITY_FIELDS, "Opportunity", where, "CloseDate ASC", limit)
 
 
+def list_meetings(
+    client: SalesforceClient, start: datetime, end: datetime, limit: int | None = 50
+) -> list[dict]:
+    """Meetings about an account that start from `start` up to, not including, `end`."""
+    where = [
+        f"StartDateTime >= {_moment(start)}",
+        f"StartDateTime < {_moment(end)}",
+        *_REAL_MEETINGS,
+    ]
+    return _select(client, MEETING_FIELDS, "Event", where, "StartDateTime ASC", limit)
+
+
+def find_meeting(client: SalesforceClient, event_id: str) -> dict | None:
+    where = [f"Id = {soql.record_id(event_id)}", *_REAL_MEETINGS]
+    return next(iter(_select(client, MEETING_FIELDS, "Event", where, "StartDateTime ASC", 1)), None)
+
+
+def list_open_tasks(client: SalesforceClient, account_id: str, limit: int = 50) -> list[dict]:
+    where = [f"AccountId = {soql.record_id(account_id)}", "IsClosed = false"]
+    return _select(client, TASK_FIELDS, "Task", where, "ActivityDate ASC NULLS LAST", limit)
+
+
+# Salesforce keeps one more copy of the event for every person invited, marked IsChild.
+_REAL_MEETINGS = ("AccountId != null", "IsAllDayEvent = false", "IsChild = false")
+
+
+def _moment(value: datetime) -> str:
+    if value.tzinfo is None:
+        raise ValueError("a meeting time needs its time zone")
+    return f"{value.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
+
+
 def _select(
     client: SalesforceClient,
     fields: str,
@@ -83,10 +128,15 @@ def _select(
 
 
 def _flatten(record: dict) -> dict:
-    """Drop API metadata and turn {"Owner": {"Name": "Ana"}} into {"Owner": "Ana"}."""
+    """Drop API metadata and turn {"Owner": {"Name": "Ana", "Email": "a@b.c"}} into
+    {"Owner": "Ana", "OwnerEmail": "a@b.c"}."""
     flat = {}
     for key, value in record.items():
         if key == "attributes":
             continue
-        flat[key] = value.get("Name") if isinstance(value, dict) else value
+        if isinstance(value, dict):
+            flat[key] = value.get("Name")
+            flat |= {key + k: v for k, v in value.items() if k not in ("attributes", "Name")}
+        else:
+            flat[key] = value
     return flat

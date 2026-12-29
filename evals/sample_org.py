@@ -13,7 +13,7 @@ from pathlib import Path
 RECORDS = Path(__file__).parent / "sample_records.json"
 _QUERY = re.compile(r"SELECT (?P<fields>.+?) FROM (?P<table>\w+)(?P<rest>.*)", re.S)
 _STRING = re.compile(r"(?P<like>LIKE )?'(?P<body>(?:\\.|[^'\\])*)'", re.S)
-_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?\b")
 
 
 class SampleOrg:
@@ -51,8 +51,13 @@ def _to_sql(rest: str) -> str:
 
 
 def _plain(sql: str) -> str:
-    sql = sql.replace("= null", "IS NULL").replace("Owner.Name", '"Owner.Name"')
-    return _DATE.sub(lambda m: f"'{m[0]}'", sql)
+    sql = (
+        sql.replace("!= null", "IS NOT NULL")
+        .replace("= null", "IS NULL")
+        .replace("Owner.Name", '"Owner.Name"')
+    )
+    # Records carry times the way the API returns them, 2026-12-29T14:00:00.000+0000.
+    return _DATE.sub(lambda m: f"'{m[0].replace('Z', '.000+0000')}'", sql)
 
 
 def _literal(match: re.Match) -> str:
@@ -66,7 +71,7 @@ def _nest(row: dict) -> dict:
     for name, value in row.items():
         parent, _, child = name.partition(".")
         if child:
-            record[parent] = None if value is None else {child: value}
+            record[parent] = {**(record.get(parent) or {}), child: value} if value else None
         else:
             record[name] = bool(value) if name.startswith("Is") else value
     return record

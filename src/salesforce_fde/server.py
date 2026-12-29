@@ -7,9 +7,9 @@ from typing import Annotated, Any
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
-from . import crm, pipeline
+from . import briefs, crm, pipeline
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
@@ -17,7 +17,8 @@ from .config import ConfigError
 INSTRUCTIONS = (
     "Read-only access to Salesforce accounts, contacts and opportunities. "
     "Find the account first, then use its Id to list contacts or opportunities. "
-    "To see which deals need attention, use review_pipeline."
+    "To see which deals need attention, use review_pipeline. "
+    "Before a meeting, use prepare_meeting."
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
@@ -98,5 +99,21 @@ def build_server(
         chosen = pipeline.Rules(idle_days=idle_days, closing_days=closing_days)
         report = read(pipeline.review, rules=chosen, owner=owner)
         return {**report, "deals": report["deals"][:limit]}
+
+    @server.tool(annotations=READ_ONLY)
+    def list_meetings(
+        start: Annotated[AwareDatetime, Field(description="From this moment, with time zone")],
+        end: Annotated[AwareDatetime, Field(description="Up to this moment, with time zone")],
+        limit: Limit = 50,
+    ) -> list[dict]:
+        """List the meetings about an account, soonest first. Times come back in UTC."""
+        return read(crm.list_meetings, start=start, end=end, limit=limit)
+
+    @server.tool(annotations=READ_ONLY)
+    def prepare_meeting(
+        account_id: Annotated[str, Field(description="Account Id")],
+    ) -> briefs.Brief:
+        """Everything to know before talking to an account: people, open deals and open tasks."""
+        return read(briefs.prepare, account_id=account_id, rules=rules)
 
     return server

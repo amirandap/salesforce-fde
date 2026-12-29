@@ -49,9 +49,7 @@ def review(
     today = today or crm.date.today()
     deals = crm.list_opportunities(client, owner=owner, limit=None)
     flagged = [
-        {**deal, "Problems": problems}
-        for deal in deals
-        if (problems := _problems(deal, rules, today))
+        {**deal, "Problems": problems} for deal in deals if (problems := check(deal, rules, today))
     ]
     flagged.sort(key=lambda deal: -(deal["Amount"] or 0))
     return {
@@ -63,7 +61,8 @@ def review(
     }
 
 
-def _problems(deal: dict, rules: Rules, today: date) -> list[str]:
+def check(deal: dict, rules: Rules, today: date) -> list[str]:
+    """What is wrong with one deal, in words a salesperson can act on."""
     problems = []
     days_left = (date.fromisoformat(deal["CloseDate"]) - today).days
     if days_left < 0:

@@ -51,7 +51,8 @@ async def run_case(client: Client, case: dict) -> dict:
     result = await client.call_tool(case["tool"], case["arguments"])
     error = result.content[0].text if result.is_error else None
     content = {} if result.is_error else result.structured_content
-    records = content.get("result", content.get("deals", []))
+    lists = [value for value in content.values() if isinstance(value, list)]
+    records = [record for records in lists for record in records]
     returned = [record["Id"] for record in records]
     problems = {record["Id"]: record["Problems"] for record in records if "Problems" in record}
     expected_problems = case.get("expected_problems", problems)

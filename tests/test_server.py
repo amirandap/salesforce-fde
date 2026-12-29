@@ -37,6 +37,8 @@ def test_every_tool_is_marked_read_only():
         "list_contacts",
         "list_opportunities",
         "review_pipeline",
+        "list_meetings",
+        "prepare_meeting",
     }
     assert all(t.annotations.read_only_hint for t in tools)
 

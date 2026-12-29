@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
+from evals.sample_org import SampleOrg
 from salesforce_fde import crm
 
 ACCOUNT_ID = "001000000000001AAA"
@@ -67,3 +68,13 @@ def test_limit_is_bounded(limit):
 def test_empty_search_is_rejected():
     with pytest.raises(ValueError, match="empty"):
         crm.search_accounts(RecordingClient(), "  ")
+
+
+def test_a_meeting_time_needs_its_zone():
+    with pytest.raises(ValueError, match="time zone"):
+        crm.list_meetings(None, datetime(2026, 12, 29), datetime(2026, 12, 30))
+
+
+def test_an_unknown_account_is_an_error():
+    with pytest.raises(ValueError, match="No account"):
+        crm.get_account(SampleOrg(), "001000000000099AAA")
