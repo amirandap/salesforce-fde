@@ -45,3 +45,10 @@ def test_a_bad_secret_is_reported_without_showing_it(answer, message):
         with_secret(ENV, Secrets(answer))
     assert "hunter2" not in str(caught.value)
     assert caught.value.__suppress_context__
+
+
+def test_slack_has_its_own_secret():
+    env = {**ENV, "SLACK_SECRET_ARN": "arn:secret"}
+    found = with_secret(env, Secrets('{"token": "hunter2"}'), source="SLACK_SECRET_ARN")
+    assert found["SLACK_TOKEN"] == "hunter2"
+    assert "SF_CLIENT_ID" not in found
