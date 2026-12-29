@@ -36,7 +36,10 @@ data "aws_iam_policy_document" "key" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/${var.name}-*"]
+      values = [
+        "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/${var.name}-*",
+        "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/apigateway/${var.name}",
+      ]
     }
   }
 }

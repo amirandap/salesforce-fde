@@ -1,4 +1,6 @@
 variable "name" { type = string }
+variable "region" { type = string }
+variable "account_id" { type = string }
 variable "kms_key_arn" { type = string }
 variable "images_to_keep" { type = number }
 
@@ -34,6 +36,27 @@ resource "aws_ecr_lifecycle_policy" "this" {
       },
     ]
   })
+}
+
+data "aws_iam_policy_document" "pull" {
+  statement {
+    sid     = "ProjectFunctionsPull"
+    actions = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:lambda:${var.region}:${var.account_id}:function:${var.name}-*"]
+    }
+  }
+}
+
+resource "aws_ecr_repository_policy" "this" {
+  repository = aws_ecr_repository.this.name
+  policy     = data.aws_iam_policy_document.pull.json
 }
 
 output "repository_url" {
