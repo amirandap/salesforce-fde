@@ -1,6 +1,11 @@
 # AWS architecture
 
-Status: the encryption key, image registry and log groups are written in `infra/`. The rest is design. Nothing is deployed yet.
+Status, nothing deployed yet:
+
+- Written in `infra/`: API Gateway, Cognito, the MCP server function, its role and permissions boundary, the Salesforce secret, encryption key, image registry and log groups.
+- Design: everything else on this page.
+
+The diagram shows the finished system.
 
 ```mermaid
 flowchart LR
@@ -38,11 +43,16 @@ flowchart LR
 
 ## IAM
 
-- One role per function, scoped to named resources.
+- One role per function, scoped to named resources. The MCP server can read one secret, write to its own log group and send traces.
 - Only the writer role can read the credential that allows Salesforce writes.
-- A permissions boundary on every role the pipeline creates.
+- A permissions boundary on every role. A role can only do what both its policy and the boundary allow, so a mistake in one is not enough.
+- The encryption key opens that secret only through Secrets Manager.
 - GitHub OIDC with separate roles for plan and apply, restricted by repository, branch and environment.
 - Policy checks in CI that fail on wildcard actions or resources. Exceptions are listed with a reason.
+
+## Sign in
+
+Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. The one public route tells a client where to sign in.
 
 ## Parameters
 

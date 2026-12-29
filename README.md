@@ -96,15 +96,42 @@ The evals ask the server real questions against the sample records in `evals/` a
 
 ## Deployment
 
-Target: AWS, with Terraform. The foundation is written and tested without an account: encryption key, image registry and log groups, with typed variables and one file per environment in `infra/environments`. It has not been applied to an AWS account yet. The functions, their roles and the API in front of them come next. Full design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Target: AWS, with Terraform. The remote server is ready to deploy: API Gateway and Cognito in front, a Lambda function with its own role and permissions boundary, and the Salesforce credentials in Secrets Manager. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Sizes, limits, retention and allowed clients are typed variables, with one file per environment in `infra/environments`.
+
+Create the state bucket, once per account:
 
 ```bash
 export TF_VAR_aws_account_id=<your account>
+export TF_VAR_salesforce='{domain="https://yourcompany.my.salesforce.com"}'
+export TF_VAR_image_tag=$(git rev-parse --short HEAD)
+
 terraform -chdir=infra/bootstrap init
 terraform -chdir=infra/bootstrap apply
+```
 
+Create the registry and push the image. The function needs it to exist:
+
+```bash
 terraform -chdir=infra init \
   -backend-config=environments/dev.backend.hcl \
   -backend-config="bucket=salesforce-fde-tfstate-$TF_VAR_aws_account_id"
-terraform -chdir=infra apply -var-file=environments/dev.tfvars
+terraform -chdir=infra apply -var-file=environments/dev.tfvars -target=module.registry
+
+repository=$(terraform -chdir=infra output -raw repository_url)
+aws ecr get-login-password | docker login --username AWS --password-stdin "${repository%%/*}"
+docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_image_tag" .
+docker push "$repository:$TF_VAR_image_tag"
 ```
+
+Create the rest and store the Salesforce credentials, in a JSON file with `client_id` and `client_secret`:
+
+```bash
+terraform -chdir=infra apply -var-file=environments/dev.tfvars
+aws secretsmanager put-secret-value \
+  --secret-id "$(terraform -chdir=infra output -raw salesforce_secret)" \
+  --secret-string file://credentials.json
+```
+
+Delete that file afterwards. Then add people to the Cognito user pool and give the MCP client the `mcp_url` and `client_ids` outputs.
