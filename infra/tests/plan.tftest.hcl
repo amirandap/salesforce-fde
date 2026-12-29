@@ -22,6 +22,15 @@ mock_provider "aws" {
   mock_resource "aws_secretsmanager_secret" {
     defaults = { arn = "arn:aws:secretsmanager:us-east-1:111122223333:secret:read-AbCdEf" }
   }
+  mock_resource "aws_lambda_alias" {
+    defaults = { arn = "arn:aws:lambda:us-east-1:111122223333:function:jobs:live" }
+  }
+  mock_resource "aws_sqs_queue" {
+    defaults = { arn = "arn:aws:sqs:us-east-1:111122223333:jobs.fifo" }
+  }
+  mock_resource "aws_scheduler_schedule_group" {
+    defaults = { arn = "arn:aws:scheduler:us-east-1:111122223333:schedule-group/dev" }
+  }
   mock_resource "aws_apigatewayv2_api" {
     defaults = {
       api_endpoint  = "https://abc123.execute-api.us-east-1.amazonaws.com"
@@ -36,6 +45,7 @@ variables {
   log_retention_days = 14
   image_tag          = "abc1234"
   salesforce         = { domain = "https://acme.my.salesforce.com" }
+  slack_channel      = "C0123456789"
   clients            = { desktop = { callback_urls = ["http://localhost:3334/oauth/callback"] } }
 }
 
@@ -166,4 +176,49 @@ run "someone_must_be_able_to_sign_in" {
     clients = {}
   }
   expect_failures = [var.clients]
+}
+
+run "every_message_carries_its_scheduled_time" {
+  assert {
+    condition     = alltrue([for text in values(module.schedules.messages) : strcontains(text, "\"<aws.scheduler.scheduled-time>\"")])
+    error_message = "The scheduler only fills in the time when the brackets arrive as they are."
+  }
+  assert {
+    condition     = jsondecode(module.schedules.messages["find-meetings"]).minutes_ahead == 60
+    error_message = "Numbers must reach the job as numbers."
+  }
+}
+
+run "schedules_can_be_turned_off" {
+  variables {
+    meeting_briefs = { enabled = false }
+  }
+  assert {
+    condition     = module.schedules.states["find-meetings"] == "DISABLED" && module.schedules.states["pipeline-summary"] == "ENABLED"
+    error_message = "Each schedule has its own switch."
+  }
+}
+
+run "needs_a_channel_id" {
+  command = plan
+  variables {
+    slack_channel = "#sales"
+  }
+  expect_failures = [var.slack_channel]
+}
+
+run "reserves_room_for_the_queue" {
+  command = plan
+  variables {
+    jobs_function = { reserved_concurrency = 1 }
+  }
+  expect_failures = [var.jobs_function]
+}
+
+run "a_brief_needs_time_to_be_read" {
+  command = plan
+  variables {
+    meeting_briefs = { minutes_ahead = 5 }
+  }
+  expect_failures = [var.meeting_briefs]
 }

@@ -23,6 +23,15 @@ mock_provider "aws" {
   mock_resource "aws_secretsmanager_secret" {
     defaults = { arn = "arn:aws:secretsmanager:us-east-1:111122223333:secret:read-AbCdEf" }
   }
+  mock_resource "aws_lambda_alias" {
+    defaults = { arn = "arn:aws:lambda:us-east-1:111122223333:function:jobs:live" }
+  }
+  mock_resource "aws_sqs_queue" {
+    defaults = { arn = "arn:aws:sqs:us-east-1:111122223333:jobs.fifo" }
+  }
+  mock_resource "aws_scheduler_schedule_group" {
+    defaults = { arn = "arn:aws:scheduler:us-east-1:111122223333:schedule-group/dev" }
+  }
   mock_resource "aws_apigatewayv2_api" {
     defaults = {
       api_endpoint  = "https://abc123.execute-api.us-east-1.amazonaws.com"
@@ -35,6 +44,7 @@ variables {
   aws_account_id = "111122223333"
   image_tag      = "abc1234"
   salesforce     = { domain = "https://acme.my.salesforce.com" }
+  slack_channel  = "C0123456789"
 }
 
 run "values_are_accepted" {

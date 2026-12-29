@@ -210,3 +210,85 @@ variable "clients" {
     error_message = "access_token_minutes must be between 5 and 1440."
   }
 }
+
+variable "jobs_function" {
+  description = "Size of the function that runs scheduled work, and how hard it tries."
+  type = object({
+    memory_mb            = optional(number, 512)
+    timeout_seconds      = optional(number, 60)
+    reserved_concurrency = optional(number, -1)
+    max_concurrency      = optional(number, 2)
+    max_attempts         = optional(number, 3)
+  })
+  default = {}
+
+  validation {
+    condition     = var.jobs_function.memory_mb >= 512 && var.jobs_function.memory_mb <= 10240
+    error_message = "jobs_function.memory_mb must be between 512 and 10240."
+  }
+
+  validation {
+    condition     = var.jobs_function.timeout_seconds >= 30 && var.jobs_function.timeout_seconds <= 900
+    error_message = "jobs_function.timeout_seconds must be between 30 and 900."
+  }
+
+  validation {
+    condition     = var.jobs_function.max_concurrency >= 2 && var.jobs_function.max_concurrency <= 1000
+    error_message = "SQS starts at 2 functions at once, so max_concurrency must be between 2 and 1000."
+  }
+
+  validation {
+    condition     = var.jobs_function.reserved_concurrency == -1 || var.jobs_function.reserved_concurrency >= var.jobs_function.max_concurrency
+    error_message = "Reserve at least max_concurrency, or jobs fail for lack of room."
+  }
+
+  validation {
+    condition     = var.jobs_function.max_attempts >= 1 && var.jobs_function.max_attempts <= 10
+    error_message = "jobs_function.max_attempts must be between 1 and 10."
+  }
+}
+
+variable "slack_channel" {
+  description = "Id of the channel for the team, like C0123456789. The app has to be in it."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[CG][A-Z0-9]{8,}$", var.slack_channel))
+    error_message = "slack_channel must be a channel id, not its name."
+  }
+}
+
+variable "pipeline_summary" {
+  description = "When Pipeline Watch is posted in the channel."
+  type = object({
+    enabled  = optional(bool, true)
+    schedule = optional(string, "cron(0 8 ? * MON *)")
+    timezone = optional(string, "America/New_York")
+  })
+  default = {}
+
+  validation {
+    condition     = can(regex("^cron\\(.+\\)$", var.pipeline_summary.schedule))
+    error_message = "pipeline_summary.schedule must be a cron(...) expression."
+  }
+}
+
+variable "meeting_briefs" {
+  description = "How long before a meeting its brief is sent, and how often to look for meetings."
+  type = object({
+    enabled       = optional(bool, true)
+    minutes_ahead = optional(number, 60)
+    every_minutes = optional(number, 15)
+  })
+  default = {}
+
+  validation {
+    condition     = var.meeting_briefs.every_minutes >= 5 && var.meeting_briefs.every_minutes <= 60
+    error_message = "meeting_briefs.every_minutes must be between 5 and 60."
+  }
+
+  validation {
+    condition     = var.meeting_briefs.minutes_ahead >= 15
+    error_message = "meeting_briefs.minutes_ahead must be 15 or more, to leave room for a retry."
+  }
+}

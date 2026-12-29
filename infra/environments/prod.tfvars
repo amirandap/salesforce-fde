@@ -19,3 +19,7 @@ clients = {
     callback_urls = ["http://localhost:3334/oauth/callback"]
   }
 }
+
+jobs_function = {
+  max_concurrency = 5
+}

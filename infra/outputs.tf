@@ -25,3 +25,8 @@ output "repository_url" {
 output "kms_key_arn" {
   value = module.encryption.key_arn
 }
+
+output "slack_secret" {
+  description = "Secret to fill with the token of the Slack app."
+  value       = aws_secretsmanager_secret.slack.name
+}

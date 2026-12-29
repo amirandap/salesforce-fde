@@ -10,3 +10,7 @@ clients = {
     callback_urls = ["http://localhost:3334/oauth/callback"]
   }
 }
+
+# Turn them on to try them. They post in a real channel.
+pipeline_summary = { enabled = false }
+meeting_briefs   = { enabled = false }
