@@ -83,3 +83,130 @@ variable "images_to_keep" {
     error_message = "Keep at least 2 images, or there is nothing to roll back to."
   }
 }
+
+variable "image_tag" {
+  description = "Tag of the image to run. The release passes the commit."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.image_tag)) && var.image_tag != "latest"
+    error_message = "image_tag must be a fixed tag, not latest."
+  }
+}
+
+variable "salesforce" {
+  description = "Salesforce org to read. Its credentials go in Secrets Manager, never here."
+  type = object({
+    domain      = string
+    api_version = optional(string, "66.0")
+  })
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+\\.my\\.salesforce\\.com$", var.salesforce.domain))
+    error_message = "salesforce.domain must look like https://yourcompany.my.salesforce.com."
+  }
+
+  validation {
+    condition     = can(regex("^[0-9]{2,3}\\.0$", var.salesforce.api_version))
+    error_message = "salesforce.api_version must look like 66.0."
+  }
+}
+
+variable "mcp_function" {
+  description = "Size of the function that serves the tools. -1 leaves its concurrency unreserved."
+  type = object({
+    memory_mb            = optional(number, 1024)
+    timeout_seconds      = optional(number, 28)
+    reserved_concurrency = optional(number, -1)
+  })
+  default = {}
+
+  validation {
+    condition     = var.mcp_function.memory_mb >= 512 && var.mcp_function.memory_mb <= 10240
+    error_message = "mcp_function.memory_mb must be between 512 and 10240."
+  }
+
+  validation {
+    condition     = var.mcp_function.timeout_seconds >= 5 && var.mcp_function.timeout_seconds <= 29
+    error_message = "API Gateway gives up at 30 seconds, so the function needs 29 or less."
+  }
+
+  validation {
+    condition     = var.mcp_function.reserved_concurrency == -1 || var.mcp_function.reserved_concurrency >= 1
+    error_message = "mcp_function.reserved_concurrency must be -1 or at least 1. Zero turns it off."
+  }
+}
+
+variable "pipeline_rules" {
+  description = "When Pipeline Watch flags a deal."
+  type = object({
+    idle_days    = optional(number, 14)
+    closing_days = optional(number, 30)
+  })
+  default = {}
+
+  validation {
+    condition     = min(var.pipeline_rules.idle_days, var.pipeline_rules.closing_days) >= 1
+    error_message = "pipeline_rules values must be 1 or more."
+  }
+}
+
+variable "api_throttle" {
+  description = "Requests the API accepts across all clients."
+  type = object({
+    burst           = optional(number, 20)
+    rate_per_second = optional(number, 10)
+  })
+  default = {}
+
+  validation {
+    condition     = var.api_throttle.burst >= 1 && var.api_throttle.rate_per_second >= 1
+    error_message = "api_throttle values must be 1 or more, or nothing gets through."
+  }
+}
+
+variable "mfa" {
+  description = "Second factor at sign in: OFF, OPTIONAL or ON."
+  type        = string
+  default     = "ON"
+
+  validation {
+    condition     = contains(["OFF", "OPTIONAL", "ON"], var.mfa)
+    error_message = "mfa must be OFF, OPTIONAL or ON."
+  }
+
+  validation {
+    condition     = var.environment != "prod" || var.mfa == "ON"
+    error_message = "prod requires a second factor."
+  }
+}
+
+variable "clients" {
+  description = "Assistants allowed to sign people in, by name."
+  type = map(object({
+    callback_urls        = set(string)
+    access_token_minutes = optional(number, 60)
+    refresh_token_days   = optional(number, 7)
+  }))
+
+  validation {
+    condition     = length(var.clients) > 0
+    error_message = "Without a client nobody can sign in."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for client in var.clients : [
+        for url in client.callback_urls : can(regex("^(https://|http://localhost[:/])", url))
+      ]
+    ]))
+    error_message = "Callback URLs must use https, or http on localhost."
+  }
+
+  validation {
+    condition = alltrue([
+      for client in var.clients : client.access_token_minutes >= 5 && client.access_token_minutes <= 1440
+    ])
+    error_message = "access_token_minutes must be between 5 and 1440."
+  }
+}
