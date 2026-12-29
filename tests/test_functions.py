@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from evals.sample_org import SampleOrg
 from salesforce_fde import functions
 from salesforce_fde.http import JwtVerifier
 
@@ -64,3 +65,26 @@ def test_publishes_where_to_sign_in(salesforce):
     response = request("GET", "/.well-known/oauth-protected-resource/mcp")
     body = json.loads(response["body"])
     assert (body["resource"], body["authorization_servers"]) == (URL, [ISSUER])
+
+
+class Queue:
+    def __init__(self):
+        self.sent = []
+
+    def send_message(self, **message):
+        self.sent.append(message)
+
+
+def test_jobs_run_from_the_queue(monkeypatch):
+    queue = Queue()
+    monkeypatch.setattr(functions.boto3, "client", lambda name: queue)
+    monkeypatch.setattr(functions, "connect", SampleOrg)
+    monkeypatch.setenv("SLACK_TOKEN", "token")
+    monkeypatch.setenv("SLACK_CHANNEL", "C1")
+    monkeypatch.setenv("JOBS_QUEUE_URL", "https://sqs.example.com/jobs.fifo")
+    job = {"job": "find_meetings", "scheduled_at": "2026-12-29T13:00:00Z"}
+    job |= {"minutes_ahead": 60, "every_minutes": 15}
+    functions.jobs({"Records": [{"body": json.dumps(job)}]}, None)
+    [sent] = queue.sent
+    assert sent["MessageGroupId"] == "00U000000000001AAA"
+    assert json.loads(sent["MessageBody"])["job"] == "meeting_brief"
