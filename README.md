@@ -19,8 +19,8 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | MCP server | Search accounts, list contacts and filter opportunities, read-only | Done |
 | Remote access | The same tools over HTTP, with an access token on every request | Done |
 | Pipeline Watch | Flags stalled or incomplete opportunities, with the reasons | Done |
-| Monday summary | Posts the Pipeline Watch report in Slack every week | Planned |
-| Meeting Brief | Account, contacts and open items in Slack before a meeting | Planned |
+| Monday summary | Posts the Pipeline Watch report in Slack every week | Done |
+| Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Planned |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
 | Ask Your CRM | Read-only questions from Slack | Planned |
@@ -60,6 +60,8 @@ docker build -t salesforce-fde .
 | `list_contacts` | People on an account, with title, email and phone |
 | `list_opportunities` | Deals by account, owner, stage, close date or days without activity |
 | `review_pipeline` | Open deals that need attention, biggest first |
+| `list_meetings` | Meetings about an account between two moments |
+| `prepare_meeting` | People, open deals with their problems and open tasks of an account |
 
 ## Pipeline Watch
 
@@ -75,6 +77,17 @@ An open deal is flagged when:
 ```bash
 docker run --rm --env-file .env salesforce-fde report --owner dana
 ```
+
+## In Slack
+
+Two things arrive without anyone asking, once the project is deployed:
+
+- **Monday summary.** Pipeline Watch in the team channel, Mondays at 8:00.
+- **Meeting Brief.** An hour before a meeting, its owner gets a direct message with the account, the people, the open deals with what is wrong with them, and the open tasks. If the owner's Salesforce email is not in Slack, it goes to the channel with their name.
+
+Meetings are Salesforce events related to an account. All-day events are left out. One created less than an hour before it starts gets no brief.
+
+The Slack app needs the bot scopes `chat:write`, `users:read` and `users:read.email`, and has to be in the channel. Times, time zone and switches are the `pipeline_summary` and `meeting_briefs` variables in `infra/environments`.
 
 ## Remote access
 
@@ -96,7 +109,7 @@ The evals ask the server real questions against the sample records in `evals/` a
 
 ## Deployment
 
-Target: AWS, with Terraform. The remote server is ready to deploy: API Gateway and Cognito in front, a Lambda function with its own role and permissions boundary, and the Salesforce credentials in Secrets Manager. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Target: AWS, with Terraform. The remote server and the scheduled jobs are ready to deploy: API Gateway and Cognito in front, EventBridge Scheduler and SQS behind the jobs, one Lambda function for each with its own role and permissions boundary, and the credentials in Secrets Manager. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Sizes, limits, retention and allowed clients are typed variables, with one file per environment in `infra/environments`.
 
@@ -105,6 +118,7 @@ Create the state bucket, once per account:
 ```bash
 export TF_VAR_aws_account_id=<your account>
 export TF_VAR_salesforce='{domain="https://yourcompany.my.salesforce.com"}'
+export TF_VAR_slack_channel=<channel id>
 export TF_VAR_image_tag=$(git rev-parse --short HEAD)
 
 terraform -chdir=infra/bootstrap init
@@ -125,13 +139,16 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and store the Salesforce credentials, in a JSON file with `client_id` and `client_secret`:
+Create the rest and store the credentials in two JSON files, `client_id` and `client_secret` for Salesforce and `token` for Slack:
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars
 aws secretsmanager put-secret-value \
   --secret-id "$(terraform -chdir=infra output -raw salesforce_secret)" \
-  --secret-string file://credentials.json
+  --secret-string file://salesforce.json
+aws secretsmanager put-secret-value \
+  --secret-id "$(terraform -chdir=infra output -raw slack_secret)" \
+  --secret-string file://slack.json
 ```
 
-Delete that file afterwards. Then add people to the Cognito user pool and give the MCP client the `mcp_url` and `client_ids` outputs.
+Delete both files afterwards. In `dev` the schedules start turned off. Then add people to the Cognito user pool and give the MCP client the `mcp_url` and `client_ids` outputs.

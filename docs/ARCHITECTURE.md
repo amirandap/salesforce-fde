@@ -2,7 +2,7 @@
 
 Status, nothing deployed yet:
 
-- Written in `infra/`: API Gateway, Cognito, the MCP server function, its role and permissions boundary, the Salesforce secret, encryption key, image registry and log groups.
+- Written in `infra/`: API Gateway, Cognito, the MCP server and jobs functions, a role for each and their permissions boundary, the schedules, the jobs queue and its dead letter queue, the Salesforce and Slack secrets, encryption key, image registry and log groups.
 - Design: everything else on this page.
 
 The diagram shows the finished system.
@@ -43,16 +43,24 @@ flowchart LR
 
 ## IAM
 
-- One role per function, scoped to named resources. The MCP server can read one secret, write to its own log group and send traces.
+- One role per function, scoped to named resources. The MCP server can read one secret, write to its own log group and send traces. The jobs function can also read the Slack secret and use its queue.
 - Only the writer role can read the credential that allows Salesforce writes.
 - A permissions boundary on every role. A role can only do what both its policy and the boundary allow, so a mistake in one is not enough.
-- The encryption key opens that secret only through Secrets Manager.
+- Each function can use the encryption key only through the services it needs.
 - GitHub OIDC with separate roles for plan and apply, restricted by repository, branch and environment.
 - Policy checks in CI that fail on wildcard actions or resources. Exceptions are listed with a reason.
 
 ## Sign in
 
 Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. The one public route tells a client where to sign in.
+
+## Scheduled jobs
+
+1. EventBridge Scheduler puts a message in the queue with the time it was scheduled for.
+2. The jobs function takes one message at a time. Looking for meetings queues one more message for each meeting found, so a brief that fails is retried without repeating the others.
+3. After three failed tries the message moves to the dead letter queue and stays there for 14 days.
+
+The time window comes from the scheduled time, not from the clock, so a late run sees the same meetings and no meeting falls between two runs. The queue drops equal messages that arrive within five minutes, which covers a schedule delivered twice. A post can still repeat if Slack accepts it and the answer is lost on the way back.
 
 ## Parameters
 
