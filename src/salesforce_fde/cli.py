@@ -9,6 +9,7 @@ import uvicorn
 
 from . import pipeline
 from .auth import AuthError
+from .aws import with_secret
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError, Settings
 from .http import RemoteSettings, build_app
@@ -17,7 +18,7 @@ from .server import build_server
 
 @lru_cache(maxsize=1)
 def connect() -> SalesforceClient:
-    return SalesforceClient.from_settings(Settings.from_env())
+    return SalesforceClient.from_settings(lambda: Settings.from_env(with_secret(os.environ)))
 
 
 def main(argv: list[str] | None = None) -> int:

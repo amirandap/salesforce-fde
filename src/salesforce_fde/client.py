@@ -20,9 +20,10 @@ class SalesforceClient:
         self._api_version = api_version
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "SalesforceClient":
-        http = httpx.Client(timeout=30)
-        return cls(lambda: fetch_token(settings, http), http, settings.api_version)
+    def from_settings(cls, load: Callable[[], Settings]) -> "SalesforceClient":
+        """`load` runs again on every login, so a rotated secret is picked up without a restart."""
+        http = httpx.Client(timeout=20)
+        return cls(lambda: fetch_token(load(), http), http, load().api_version)
 
     def query(self, soql: str) -> Iterator[dict]:
         """Run a SOQL query and yield every record, following pagination."""

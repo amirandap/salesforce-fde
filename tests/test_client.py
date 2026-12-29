@@ -3,6 +3,7 @@ import pytest
 
 from salesforce_fde.auth import Token
 from salesforce_fde.client import SalesforceClient, SalesforceError
+from salesforce_fde.config import Settings
 
 TOKEN = Token("abc", "https://acme.my.salesforce.com")
 
@@ -56,3 +57,21 @@ def test_does_not_retry_forever_on_401():
     with pytest.raises(SalesforceError, match="INVALID_SESSION_ID"):
         list(make_client(handler).query("SELECT Id FROM Account"))
     assert len(calls) == 2
+
+
+def test_reads_the_credentials_again_on_every_login(monkeypatch):
+    secrets = iter(["checked at start", "old", "rotated"])
+    used = []
+
+    def load():
+        return Settings("https://acme.my.salesforce.com", "id", next(secrets))
+
+    def fetch_token(settings, http):
+        used.append(settings.client_secret)
+        return TOKEN
+
+    monkeypatch.setattr("salesforce_fde.client.fetch_token", fetch_token)
+    client = SalesforceClient.from_settings(load)
+    client._renew()
+    client._renew()
+    assert used == ["old", "rotated"]
