@@ -2,8 +2,8 @@
 
 Status, nothing deployed yet:
 
-- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, dashboard and alarms.
-- Design: Bedrock, CodeDeploy, GitHub OIDC, Budgets, Athena and Firehose.
+- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, call notes with Bedrock, the eval history, releases with GitHub OIDC and CodeDeploy, dashboard and alarms.
+- Design: Budgets, Firehose, Bedrock invocation logging, and X-Ray beyond the traces Lambda sends on its own.
 
 The diagram shows the finished system.
 
@@ -13,6 +13,7 @@ flowchart LR
   cognito[Cognito] -. token .-> api
   api --> mcp[Lambda: MCP server]
   mcp --> sf[(Salesforce)]
+  mcp --> bedrock[Bedrock]
   settings[Lambda: settings page] --> ddb[(DynamoDB)]
   api --> settings
   ddb -. settings .-> mcp
@@ -23,9 +24,11 @@ flowchart LR
   flow --> writer[Lambda: writer]
   writer --> sf
   sched[EventBridge Scheduler] --> queue[SQS + DLQ] --> jobs[Lambda: jobs]
-  jobs --> bedrock[Bedrock]
   jobs --> slack
   ddb -- stream --> archiver[Lambda: archive] --> archive[(S3 Object Lock)]
+  github[GitHub Actions] -- OIDC --> evals[Evals] --> bedrock
+  evals --> history[(S3, Glue and Athena)]
+  github --> codedeploy[CodeDeploy] -. moves traffic .-> mcp
 ```
 
 ## What each service does
@@ -38,20 +41,22 @@ flowchart LR
 | DynamoDB | Settings with their history, proposals, and which messages were already sent |
 | S3 with Object Lock | Audit archive that cannot be edited |
 | EventBridge Scheduler and SQS | Weekly pipeline report and meeting briefs, with retries and a dead letter queue |
-| Bedrock | Summaries of call notes and case classification |
+| Bedrock | Reads call notes and finds what changes in a deal |
 | Secrets Manager and KMS | Salesforce and Slack credentials, encrypted with a customer key |
 | CloudWatch, X-Ray and SNS | Dashboard, traces and alarms |
 | CodeDeploy | Canary releases with automatic rollback on alarms |
+| S3, Glue and Athena | History of the evals |
 | ECR | Versioned container images |
 | AWS Budgets | Spend alert |
 
 ## IAM
 
-- One role per function, scoped to named resources. The MCP server can read one secret, write to its own log group and send traces. The jobs function can also read the Slack secret and use its queue.
+- One role per function, scoped to named resources. The MCP server can read one secret, start approvals, call one model, write to its own log group and send traces. The jobs function can also read the Slack secret and use its queue.
 - Only the writer role can read the credential that allows Salesforce writes. The function that receives Slack clicks is open to the internet, so it holds no credential for either service.
 - A permissions boundary on every role. A role can only do what both its policy and the boundary allow, so a mistake in one is not enough.
 - Each function can use the encryption key only through the services it needs.
-- GitHub OIDC with separate roles for plan and apply, restricted by repository, branch and environment.
+- The model is reachable only through its inference profile. The policy names both, and the model alone is refused.
+- GitHub signs in with OIDC, with one role to plan and one to apply per environment. Each answers to one repository by its permanent id, one branch and one GitHub environment. The first reads configuration but no table items, messages, logs or secrets. The second can create roles only under the boundary, and cannot change its own. HTTP APIs have no name to filter by, so it reaches every one in the region: give prod its own account.
 - Policy checks in CI that fail on wildcard actions or resources. Exceptions are listed with a reason.
 
 ## Sign in
@@ -73,6 +78,23 @@ Every status change goes from the table to S3 through its stream, under Object L
 ### Why Step Functions and Lambda
 
 The work is short and arrives in bursts, and the only long part is waiting for a person. Step Functions keeps that wait, its retries and its timeout outside the code, and shows each run step by step. A workflow engine with its own workers would add servers to run and patch for no gain here. It would earn its place with steps longer than 15 minutes, a rate high enough to keep machines busy, or workflows that must run outside AWS. Then the workers would fit on ECS Fargate, scaled by queue depth.
+
+## Call notes
+
+The model runs inside the request, with one try and a 24 second limit, because API Gateway gives up at 30. It gets the notes, the current values of the deal and the open stages of the org. It answers by calling a tool that writes nothing, and the code checks each value against its quote before proposing it.
+
+Notes can hold text that tries to give orders. The worst it can get is a proposal, shown in Slack with the quote behind it, that a person has to approve.
+
+The model, its price and its effort are Terraform parameters. The default is Claude Opus 5.5 through the US profile.
+
+## Releases
+
+1. Terraform publishes a new version of each function. The alias that receives traffic stays where it was.
+2. `scripts/release.py` starts one CodeDeploy deployment per function that changed.
+3. CodeDeploy moves the traffic at the pace of the environment and watches one alarm per function, over its alias and every minute.
+4. If one goes back, the script sends the ones that finished back too, so versions from two releases do not stay mixed.
+
+A canary only sees the traffic there is. With a few calls an hour, 10% for ten minutes may be none, so the evals before the release matter more than the canary. Going back moves code and settings of the functions, not the rest of the infrastructure.
 
 ## What it guards against
 
@@ -102,29 +124,30 @@ What the team decides is in the settings table and its page: channels, approvers
 |---|---|
 | Test cases and expected results | `evals/cases/*.jsonl` in the repository, reviewed like code |
 | Eval code | `evals/` in Python, run with pytest |
-| Results of every run | S3, partitioned by date and commit |
+| Recorded answers of the model | `evals/answers/*.json`, tied to the text of the prompt |
+| Results of every live run | S3, one folder per day, with the commit in each row |
 | History and comparison | Glue table queried with Athena |
 
 - Every tool and every prompt needs at least one case. A test fails when one has none.
-- Every pull request runs the deterministic cases with recorded model responses: tool choice, extracted fields and no writes without approval.
-- A scheduled and pre release run calls Bedrock for real and compares against the last accepted baseline. A drop below the threshold blocks the release.
+- Every pull request runs all cases with recorded answers: tool choice, extracted fields and no writes without approval.
+- Every release first calls Bedrock for real. Each suite with a model has to pass 85% of its cases and stay within 10 points of the last release that went live. The others have to pass whole.
 - Cases use sample records only. Customer data never enters the repository.
 
 ## Observability
 
 Every tool call and job writes one structured record: operation, result, duration, time spent in Salesforce, number of calls, type of error, run id and trace id. CloudWatch turns it into metrics. It never holds names, search text or CRM values.
 
-- **Dashboard:** runs, errors and p95 per operation, the share spent waiting for Salesforce, approvals, latest errors and the state of every alarm.
-- **Alarms:** errors and slowness per function, API errors, jobs that used all their tries, approvals that failed, changes that could not be written, and an archive that falls behind.
+- **Dashboard:** runs, errors and p95 per operation, the share spent waiting for Salesforce, approvals, cost and tokens of the model, approved and rejected proposals by prompt version, latest errors and the state of every alarm.
+- **Alarms:** errors and slowness per function, API errors, jobs that used all their tries, approvals that failed, changes that could not be written, model errors, cost of the model in a day, a day with many rejected proposals, and an archive that falls behind.
 
 ## LLM run monitoring
 
-Each model call writes one record: run id, tool, model, prompt version, input and output tokens, latency, estimated cost, errors and whether a person approved or rejected the proposal.
+Each model call writes one record: run id, run id of the tool that made it, model, prompt version, input and output tokens, latency, estimated cost and errors. A proposal remembers the prompt it came from, so each decision in Slack is counted for that version.
 
 | Need | Service |
 |---|---|
 | Live metrics | CloudWatch metrics from structured logs |
-| Dashboard and alarms | Cost per day, latency p95, error rate, rejection rate |
+| Dashboard and alarms | Cost per day, latency p95, errors, rejection rate |
 | Trace of one run | X-Ray, joined by run id |
 | Full history | Firehose to S3, queried with Athena |
 | Raw prompts and responses | Bedrock invocation logging to an encrypted bucket with short retention |

@@ -23,7 +23,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
 | Settings page | Channels, approvers, times and limits, with history | Done |
-| Call-to-CRM | Turns call notes into proposed opportunity updates | Planned |
+| Call-to-CRM | Turns call notes into proposed opportunity updates | Done |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
 | Ask Your CRM | Read-only questions from Slack | Planned |
 | Renewal Radar | Renewals at risk, 90 days ahead | Planned |
@@ -65,9 +65,10 @@ docker build -t salesforce-fde .
 | `list_meetings` | Meetings about an account between two moments |
 | `prepare_meeting` | People, open deals with their problems and open tasks of an account |
 | `propose_update` | Sends a change of stage, next step, close date or amount for approval |
+| `propose_from_notes` | Reads call notes and sends what they change in a deal for approval |
 | `proposal_status` | What happened to a proposed change |
 
-The last two appear only in the deployed server, once approvals are on.
+The last three appear only in the deployed server, once approvals are on. `propose_from_notes` has its own switch.
 
 ## Changing Salesforce
 
@@ -77,6 +78,17 @@ The last two appear only in the deployed server, once approvals are on.
 4. If approved, the change is written and the message shows how it ended.
 
 Nothing is written when the deal closed or a value changed after the proposal, or when nobody decides in time. The assistant never holds a credential that can write.
+
+## Call notes
+
+Paste what you wrote during a call. A model in Amazon Bedrock looks for a new next step, close date, stage or amount, and quotes the words that say so. Then plain code checks its answer:
+
+- the quote has to be in the notes, word for word,
+- an amount has to be the number in its quote,
+- a stage has to be an open stage of your org,
+- a date has to be real and not in the past.
+
+What fails a check is left out, and the assistant is told which part and why. The rest becomes a normal proposal, with the quotes as its reason, and waits for approval like any other. The model has no access to Salesforce.
 
 ## Settings
 
@@ -126,11 +138,20 @@ pytest
 python -m evals.run
 ```
 
-The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool needs at least one case or the tests fail. They cover the tools, not yet a model choosing between them.
+The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool and every prompt needs at least one or the tests fail.
+
+Two suites need a model: `call_notes` reads notes and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
+
+```bash
+export MODEL_ID=us.anthropic.claude-opus-5-5 MODEL_INPUT_PRICE=4.4 MODEL_OUTPUT_PRICE=22
+python -m evals.run --live                  # add --save-answers to replace the answers written by hand
+```
+
+Prompts live in `src/salesforce_fde/prompts/`, one file per version. Changing one makes its saved answers stale, and the evals fail until they are recorded again.
 
 ## Deployment
 
-Target: AWS, with Terraform. API Gateway and Cognito are in front, EventBridge Scheduler and SQS run the jobs, Step Functions holds each change until someone approves it, and every Lambda function has its own role under a permissions boundary. A dashboard and alarms come with it. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Target: AWS, with Terraform. API Gateway and Cognito are in front, EventBridge Scheduler and SQS run the jobs, Step Functions holds each change until someone approves it, Bedrock reads the call notes, and every Lambda function has its own role under a permissions boundary. A dashboard and alarms come with it. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Sizes, limits, retention and allowed clients are typed variables, with one file per environment in `infra/environments`.
 
@@ -172,4 +193,30 @@ for secret in salesforce-read salesforce-write slack slack-signing; do
 done
 ```
 
-Delete the files afterwards. Then add people to the Cognito user pool, put whoever runs this in its `admins` group, and open `settings_url` to choose channels and turn things on. MCP clients need the `mcp_url` and `client_ids` outputs. Addresses in the `alarms` variable get an email when something breaks.
+Delete the files afterwards. In Bedrock, the account needs access to the model in the `model` variable. Check its price there too, because the cost alarm uses it.
+
+Then add people to the Cognito user pool, put whoever runs this in its `admins` group, and open `settings_url` to choose channels and turn things on. MCP clients need the `mcp_url` and `client_ids` outputs. Addresses in the `alarms` variable get an email when something breaks.
+
+### Releases from GitHub
+
+The first deployment is by hand. After it, the Deploy workflow does the rest, without any AWS key stored in GitHub:
+
+1. Shows which resources would change.
+2. Runs the evals with the real model. A result below the minimum, or clearly below the last release, stops here.
+3. Waits for whoever protects the environment to approve.
+4. Pushes the image and applies, if the changes are still the ones shown.
+5. Moves the traffic to the new versions with CodeDeploy. In prod, 10% goes first and the rest ten minutes later. If a function starts failing, all of them go back.
+
+To turn it on, name your repository in both configurations and apply them again:
+
+```bash
+export TF_VAR_github="$(gh api repos/<owner>/<repository> --jq \
+  '{owner: .owner.login, owner_id: "\(.owner.id)", repository: .name, repository_id: "\(.id)"}')"
+
+terraform -chdir=infra/bootstrap apply
+terraform -chdir=infra apply -var-file=environments/dev.tfvars
+```
+
+In GitHub, create the environments `dev-check` and `dev`, both limited to the `main` branch and with the secrets `AWS_ACCOUNT_ID` and `SALESFORCE_DOMAIN`. Add reviewers to `dev`. For staging or prod, add them to the `environments` variable of the bootstrap and repeat.
+
+Once an environment releases this way, a manual `apply` publishes new versions but does not send them traffic. `python scripts/release.py salesforce-fde-dev` does.
