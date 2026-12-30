@@ -10,10 +10,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import briefs, changes, crm, pipeline, telemetry
+from . import briefs, call_notes, changes, crm, pipeline, telemetry
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
+from .llm import Model, ModelError
 
 INSTRUCTIONS = (
     "Read-only access to Salesforce accounts, contacts and opportunities. "
@@ -25,6 +26,10 @@ PROPOSALS = (
     " To change an opportunity, use propose_update. A person approves it in Slack before anything "
     "is written, so say it was proposed, not done."
 )
+CALL_NOTES = (
+    " When someone gives you the notes of a call, send them whole to propose_from_notes instead of "
+    "working out the changes yourself."
+)
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to return")]
@@ -34,11 +39,16 @@ def build_server(
     connect: Callable[[], SalesforceClient],
     rules: pipeline.Rules | None = None,
     workflow: changes.Workflow | None = None,
+    model: Model | None = None,
     **options: Any,
 ) -> MCPServer:
-    """Without a workflow to approve changes, the server can only read."""
+    """Without a workflow to approve changes, the server can only read.
+
+    With a model too, it can work out the changes from call notes.
+    """
     rules = rules or pipeline.Rules()
     instructions = INSTRUCTIONS + (PROPOSALS if workflow else "")
+    instructions += CALL_NOTES if workflow and model else ""
     server = MCPServer("salesforce-fde", instructions=instructions, **options)
 
     def read(question: Callable[..., Any], **arguments) -> Any:
@@ -127,6 +137,8 @@ def build_server(
 
     if workflow:
         _add_changes(server, connect, workflow)
+        if model:
+            _add_call_notes(server, connect, workflow, model)
     return server
 
 
@@ -155,14 +167,13 @@ def _add_changes(
 
         Send only the fields that change. Returns an id to follow with proposal_status.
         """
-        token = get_access_token()
         try:
             with telemetry.operation("tool.propose_update") as record:
                 proposal = changes.propose(
                     connect(),
                     opportunity_id,
                     reason=reason,
-                    requested_by=(token and token.subject) or "unknown",
+                    requested_by=_person(),
                     stage=stage,
                     next_step=next_step,
                     close_date=close_date,
@@ -172,12 +183,7 @@ def _add_changes(
                 workflow.start(proposal)
         except (AuthError, ConfigError, SalesforceError, ValueError) as error:
             raise ToolError(str(error)) from error
-        return {
-            "id": proposal["id"],
-            "status": "waiting for approval",
-            "opportunity": proposal["opportunity"],
-            "changes": proposal["changes"],
-        }
+        return _proposed(proposal)
 
     @server.tool(annotations=READ_ONLY)
     def proposal_status(
@@ -189,3 +195,56 @@ def _add_changes(
                 return workflow.status(proposal_id)
         except ValueError as error:
             raise ToolError(str(error)) from error
+
+
+class FromNotes(Proposed):
+    left_out: Annotated[list[str], Field(description="What was read but not proposed, and why")]
+
+
+def _add_call_notes(
+    server: MCPServer,
+    connect: Callable[[], SalesforceClient],
+    workflow: changes.Workflow,
+    model: Model,
+) -> None:
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    def propose_from_notes(
+        opportunity_id: Annotated[str, Field(description="Opportunity Id")],
+        notes: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=call_notes.MOST_TEXT,
+                description="The notes or transcript of the call, complete and unedited",
+            ),
+        ],
+    ) -> FromNotes:
+        """Read the notes of a call and propose what they change in an open opportunity.
+
+        Each change carries the sentence that supports it. It is written only if a person
+        approves it. Tell the user what was left out.
+        """
+        try:
+            with telemetry.operation("tool.propose_from_notes") as record:
+                reading = call_notes.propose(connect(), model, opportunity_id, notes, _person())
+                proposal = reading["proposal"]
+                record["proposal_id"] = proposal["id"]
+                record["left_out"] = len(reading["left_out"])
+                workflow.start(proposal)
+        except (AuthError, ConfigError, ModelError, SalesforceError, ValueError) as error:
+            raise ToolError(str(error)) from error
+        return {**_proposed(proposal), "left_out": reading["left_out"]}
+
+
+def _proposed(proposal: changes.Proposal) -> Proposed:
+    return {
+        "id": proposal["id"],
+        "status": "waiting for approval",
+        "opportunity": proposal["opportunity"],
+        "changes": proposal["changes"],
+    }
+
+
+def _person() -> str:
+    token = get_access_token()
+    return (token and token.subject) or "unknown"

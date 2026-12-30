@@ -85,6 +85,13 @@ def get_opportunity(client: SalesforceClient, opportunity_id: str) -> dict:
     return found[0]
 
 
+def list_open_stages(client: SalesforceClient) -> list[str]:
+    """In the order the team sees them. Winning or losing a deal is left to a person."""
+    where = ["IsActive = true", "IsClosed = false"]
+    found = _select(client, "ApiName", "OpportunityStage", where, "SortOrder ASC", MAX_ROWS)
+    return [stage["ApiName"] for stage in found]
+
+
 def list_meetings(
     client: SalesforceClient, start: datetime, end: datetime, limit: int | None = 50
 ) -> list[dict]:

@@ -18,6 +18,7 @@ from starlette.applications import Starlette
 from .changes import Workflow
 from .client import SalesforceClient
 from .config import ConfigError
+from .llm import Model
 from .pipeline import Rules
 from .server import build_server
 
@@ -109,11 +110,13 @@ def build_app(
     rules: Rules | None = None,
     verifier: JwtVerifier | None = None,
     workflow: Workflow | None = None,
+    model: Model | None = None,
 ) -> Starlette:
     server = build_server(
         connect,
         rules,
         workflow,
+        model,
         token_verifier=verifier or JwtVerifier(settings),
         auth=AuthSettings(
             issuer_url=settings.issuer,

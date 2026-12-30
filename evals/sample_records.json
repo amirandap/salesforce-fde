@@ -313,5 +313,14 @@
       "IsClosed": false,
       "Owner.Name": "Marcus Lee"
     }
+  ],
+  "OpportunityStage": [
+    {"ApiName": "Qualification", "SortOrder": 1, "IsActive": true, "IsClosed": false},
+    {"ApiName": "Needs Analysis", "SortOrder": 2, "IsActive": true, "IsClosed": false},
+    {"ApiName": "Proposal/Price Quote", "SortOrder": 3, "IsActive": true, "IsClosed": false},
+    {"ApiName": "Negotiation/Review", "SortOrder": 4, "IsActive": true, "IsClosed": false},
+    {"ApiName": "Verbal Commit", "SortOrder": 5, "IsActive": false, "IsClosed": false},
+    {"ApiName": "Closed Won", "SortOrder": 6, "IsActive": true, "IsClosed": true},
+    {"ApiName": "Closed Lost", "SortOrder": 7, "IsActive": true, "IsClosed": true}
   ]
 }

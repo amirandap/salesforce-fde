@@ -1,6 +1,7 @@
 """Entry points for AWS Lambda. The image runs them with `python -m awslambdaric`."""
 
 import json
+import logging
 import os
 from functools import lru_cache
 from typing import Any
@@ -15,8 +16,12 @@ from .cli import connect
 from .deliveries import Deliveries
 from .http import JwtVerifier, RemoteSettings, build_app
 from .jobs import Jobs
+from .llm import Bedrock
 from .operating import Operating
 from .slack import Slack
+
+# It logs the text of every tool error, and that text can name a customer.
+logging.getLogger("mcp").setLevel(logging.WARNING)
 
 
 @lru_cache(maxsize=1)
@@ -32,10 +37,12 @@ def mcp(event: dict, context: Any) -> dict:
     # A request without a token gets no further than the sign in, so it costs no read.
     signed_in = "authorization" in event["headers"]
     chosen = operating_settings().current() if signed_in else Operating()
-    workflow = None
+    workflow = model = None
     if arn and chosen.approvals_enabled:
         workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
-    app = build_app(connect, settings, chosen.rules, verifier, workflow)
+        if chosen.call_notes_enabled:
+            model = Bedrock.from_env(os.environ)
+    app = build_app(connect, settings, chosen.rules, verifier, workflow, model)
     # The app object serves a single start and stop, and Mangum does both on every request.
     return Mangum(app, lifespan="on")(event, context)
 

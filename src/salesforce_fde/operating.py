@@ -41,6 +41,7 @@ class Operating(BaseModel):
     approvals_channel: Channel | None = None
     approvers: list[Person] = Field(default=[], max_length=50)
     approval_hours: int = Field(24, ge=1, le=168)
+    call_notes_enabled: bool = False
 
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
@@ -73,6 +74,8 @@ def parse(values: dict) -> Operating:
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:
         problems["approvers"] = "Someone has to be able to approve"
+    if settings.call_notes_enabled and not settings.approvals_enabled:
+        problems["call_notes_enabled"] = "Turn on proposed changes first"
     if settings.timezone not in available_timezones():
         problems["timezone"] = "Use a name like America/New_York"
     if problems:

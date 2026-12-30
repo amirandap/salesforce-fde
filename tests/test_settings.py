@@ -49,6 +49,7 @@ def test_nobody_overwrites_what_they_did_not_see(aws, based_on):
         ({"approvals_enabled": True, "approvals_channel": "C0APPROVE1"}, "approvers"),
         ({"approvers": ["C0APPROVE1"]}, "approvers"),
         ({"timezone": "Mars/Base"}, "timezone"),
+        ({"call_notes_enabled": True}, "call_notes_enabled"),
         ({"summary_hour": 24}, "summary_hour"),
         ({"idle_days": None}, "idle_days"),
         ({"color": "red"}, "color"),

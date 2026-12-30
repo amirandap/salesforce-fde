@@ -103,3 +103,30 @@ def test_jobs_run_from_the_queue(aws, monkeypatch):
     [sent] = queue.sent
     assert sent["MessageGroupId"] == "00U000000000001AAA"
     assert json.loads(sent["MessageBody"])["job"] == "meeting_brief"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_call_notes_are_offered_only_when_turned_on(salesforce, monkeypatch, enabled):
+    class Chosen(Saved):
+        def current(self):
+            return super().current().model_copy(update={"call_notes_enabled": enabled})
+
+    monkeypatch.setattr(functions, "operating_settings", Chosen)
+    monkeypatch.setattr(functions.Bedrock, "from_env", lambda env: object())
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    monkeypatch.setenv(
+        "CHANGES_WORKFLOW_ARN", "arn:aws:states:us-east-1:111122223333:stateMachine:changes"
+    )
+    listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    bearer = {"authorization": f"Bearer {token()}", "mcp-protocol-version": "2025-06-18"}
+    response = json.loads(request("POST", "/mcp", listing, **bearer)["body"])
+    tools = {tool["name"] for tool in response["result"]["tools"]}
+    assert "propose_update" in tools
+    assert ("propose_from_notes" in tools) is enabled
+
+
+def test_the_text_of_an_error_stays_out_of_the_logs(salesforce, caplog):
+    salesforce.query = lambda soql: (_ for _ in ()).throw(ValueError("Elena Voss is closed"))
+    bearer = {"authorization": f"Bearer {token()}", "mcp-protocol-version": "2025-06-18"}
+    assert "Elena Voss" in request("POST", "/mcp", CALL, **bearer)["body"]
+    assert "Elena Voss" not in caplog.text

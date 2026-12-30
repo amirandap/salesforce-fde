@@ -42,6 +42,7 @@
     <label>Channel for approvals <input name="approvals_channel" placeholder="C0123456789" autocomplete="off"></label>
     <label>People who can approve, one Slack member id per line <textarea name="approvers" rows="3" placeholder="U0123456789"></textarea></label>
     <label>Hours before a proposal expires <input type="number" name="approval_hours" min="1" max="168"></label>
+    <label class="switch"><input type="checkbox" name="call_notes_enabled"> Work out changes from call notes. The notes are sent to a model in Amazon Bedrock</label>
   </fieldset>
   <fieldset>
     <legend>When a deal needs attention</legend>
