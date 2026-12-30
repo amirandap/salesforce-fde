@@ -41,6 +41,12 @@ variable "queue" {
   default = null
 }
 
+variable "stream" {
+  description = "Table stream whose changes run the function, in order."
+  type        = object({ arn = string })
+  default     = null
+}
+
 variable "secret_arns" {
   description = "Secrets this function may read. Nothing else can be read."
   type        = set(string)

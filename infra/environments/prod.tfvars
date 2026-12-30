@@ -23,3 +23,8 @@ clients = {
 jobs_function = {
   max_concurrency = 5
 }
+
+audit_lock = {
+  mode = "COMPLIANCE"
+  days = 365
+}

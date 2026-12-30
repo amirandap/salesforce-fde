@@ -169,3 +169,15 @@ resource "aws_lambda_event_source_mapping" "queue" {
 
   depends_on = [aws_iam_role_policy.queue]
 }
+
+# Keeps trying until the change is stored. Skipping one would leave a hole in the archive.
+resource "aws_lambda_event_source_mapping" "stream" {
+  count = var.stream == null ? 0 : 1
+
+  function_name     = aws_lambda_alias.live.arn
+  event_source_arn  = var.stream.arn
+  starting_position = "TRIM_HORIZON"
+  batch_size        = 10
+
+  depends_on = [aws_iam_role_policy.this]
+}

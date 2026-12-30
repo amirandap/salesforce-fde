@@ -137,20 +137,6 @@ variable "mcp_function" {
   }
 }
 
-variable "pipeline_rules" {
-  description = "When Pipeline Watch flags a deal."
-  type = object({
-    idle_days    = optional(number, 14)
-    closing_days = optional(number, 30)
-  })
-  default = {}
-
-  validation {
-    condition     = min(var.pipeline_rules.idle_days, var.pipeline_rules.closing_days) >= 1
-    error_message = "pipeline_rules values must be 1 or more."
-  }
-}
-
 variable "api_throttle" {
   description = "Requests the API accepts across all clients."
   type = object({
@@ -248,47 +234,73 @@ variable "jobs_function" {
   }
 }
 
-variable "slack_channel" {
-  description = "Id of the channel for the team, like C0123456789. The app has to be in it."
-  type        = string
+variable "look_for_meetings_every" {
+  description = "Minutes between two searches for upcoming meetings."
+  type        = number
+  default     = 15
 
   validation {
-    condition     = can(regex("^[CG][A-Z0-9]{8,}$", var.slack_channel))
-    error_message = "slack_channel must be a channel id, not its name."
+    condition     = contains([5, 10, 15, 30], var.look_for_meetings_every)
+    error_message = "look_for_meetings_every must be 5, 10, 15 or 30."
   }
 }
 
-variable "pipeline_summary" {
-  description = "When Pipeline Watch is posted in the channel."
+variable "change_functions" {
+  description = "Size of the functions behind approvals, settings and the audit archive."
   type = object({
-    enabled  = optional(bool, true)
-    schedule = optional(string, "cron(0 8 ? * MON *)")
-    timezone = optional(string, "America/New_York")
+    memory_mb            = optional(number, 512)
+    timeout_seconds      = optional(number, 28)
+    reserved_concurrency = optional(number, -1)
   })
   default = {}
 
   validation {
-    condition     = can(regex("^cron\\(.+\\)$", var.pipeline_summary.schedule))
-    error_message = "pipeline_summary.schedule must be a cron(...) expression."
+    condition     = var.change_functions.memory_mb >= 256 && var.change_functions.memory_mb <= 10240
+    error_message = "change_functions.memory_mb must be between 256 and 10240."
+  }
+
+  validation {
+    condition     = var.change_functions.timeout_seconds >= 10 && var.change_functions.timeout_seconds <= 29
+    error_message = "Two of them answer the API, which gives up at 30 seconds. Use 10 to 29."
   }
 }
 
-variable "meeting_briefs" {
-  description = "How long before a meeting its brief is sent, and how often to look for meetings."
+variable "audit_lock" {
+  description = "How long an audit entry cannot be changed or deleted."
   type = object({
-    enabled       = optional(bool, true)
-    minutes_ahead = optional(number, 60)
-    every_minutes = optional(number, 15)
+    mode = optional(string, "GOVERNANCE")
+    days = optional(number, 1)
   })
   default = {}
 
   validation {
-    condition     = var.meeting_briefs.every_minutes >= 5 && var.meeting_briefs.every_minutes <= 60
-    error_message = "meeting_briefs.every_minutes must be between 5 and 60."
+    condition     = contains(["GOVERNANCE", "COMPLIANCE"], var.audit_lock.mode)
+    error_message = "audit_lock.mode must be GOVERNANCE or COMPLIANCE."
   }
 
   validation {
-    condition     = var.meeting_briefs.minutes_ahead >= 15
-    error_message = "meeting_briefs.minutes_ahead must be 15 or more, to leave room for a retry."
+    condition     = var.audit_lock.days >= 1 && (var.environment != "prod" || var.audit_lock.days >= 365)
+    error_message = "prod keeps audit entries locked for at least 365 days."
+  }
+}
+
+variable "alarms" {
+  description = "Who hears about problems and how much is too much."
+  type = object({
+    emails              = optional(set(string), [])
+    errors              = optional(number, 1)
+    slow_percent        = optional(number, 80)
+    archive_lag_minutes = optional(number, 60)
+  })
+  default = {}
+
+  validation {
+    condition     = var.alarms.slow_percent >= 10 && var.alarms.slow_percent <= 95
+    error_message = "alarms.slow_percent must be between 10 and 95."
+  }
+
+  validation {
+    condition     = var.alarms.archive_lag_minutes >= 5 && var.alarms.archive_lag_minutes <= 720
+    error_message = "alarms.archive_lag_minutes must be between 5 and 720. The stream only keeps a day."
   }
 }

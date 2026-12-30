@@ -10,7 +10,7 @@ locals {
 # The most any role of this project can ever do, whatever its own policy says.
 # A role gets what appears in both. Services join this list when a function needs them.
 data "aws_iam_policy_document" "this" {
-  #checkov:skip=CKV_AWS_356:X-Ray does not support resource level permissions
+  #checkov:skip=CKV_AWS_356:X-Ray, log delivery and task answers do not support resource level permissions
   #checkov:skip=CKV_AWS_111:Same reason
 
   statement {
@@ -34,6 +34,66 @@ data "aws_iam_policy_document" "this" {
       "sqs:SendMessage",
     ]
     resources = ["arn:aws:sqs:${local.here}:${var.name}-*"]
+  }
+
+  statement {
+    sid = "UseProjectTables"
+    actions = [
+      "dynamodb:DeleteItem",
+      "dynamodb:DescribeStream",
+      "dynamodb:GetItem",
+      "dynamodb:GetRecords",
+      "dynamodb:GetShardIterator",
+      "dynamodb:PutItem",
+      "dynamodb:Query",
+      "dynamodb:UpdateItem",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${local.here}:table/${var.name}-*",
+      "arn:aws:dynamodb:${local.here}:table/${var.name}-*/stream/*",
+    ]
+  }
+
+  statement {
+    sid       = "WriteAudit"
+    actions   = ["s3:PutObject"]
+    resources = ["arn:aws:s3:::${var.name}-audit-${var.account_id}/*"]
+  }
+
+  statement {
+    sid     = "RunApprovals"
+    actions = ["lambda:InvokeFunction", "states:DescribeExecution", "states:StartExecution"]
+    resources = [
+      "arn:aws:lambda:${local.here}:function:${var.name}-*",
+      "arn:aws:states:${local.here}:execution:${var.name}-*",
+      "arn:aws:states:${local.here}:stateMachine:${var.name}-*",
+    ]
+  }
+
+  statement {
+    sid       = "LookUpPeople"
+    actions   = ["cognito-idp:AdminGetUser"]
+    resources = ["arn:aws:cognito-idp:${local.here}:userpool/*"]
+  }
+
+  # None of these can be limited to one resource.
+  statement {
+    sid = "AnswerTasksAndDeliverLogs"
+    actions = [
+      "dynamodb:ListStreams",
+      "logs:CreateLogDelivery",
+      "logs:DeleteLogDelivery",
+      "logs:DescribeLogGroups",
+      "logs:DescribeResourcePolicies",
+      "logs:GetLogDelivery",
+      "logs:ListLogDeliveries",
+      "logs:PutResourcePolicy",
+      "logs:UpdateLogDelivery",
+      "states:SendTaskSuccess",
+      "xray:GetSamplingRules",
+      "xray:GetSamplingTargets",
+    ]
+    resources = ["*"]
   }
 
   statement {

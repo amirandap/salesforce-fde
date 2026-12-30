@@ -25,6 +25,24 @@ mock_provider "aws" {
   mock_resource "aws_lambda_alias" {
     defaults = { arn = "arn:aws:lambda:us-east-1:111122223333:function:jobs:live" }
   }
+  mock_resource "aws_dynamodb_table" {
+    defaults = {
+      arn        = "arn:aws:dynamodb:us-east-1:111122223333:table/table"
+      stream_arn = "arn:aws:dynamodb:us-east-1:111122223333:table/table/stream/1"
+    }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::audit" }
+  }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-east-1:111122223333:alarms" }
+  }
+  mock_resource "aws_sfn_state_machine" {
+    defaults = { arn = "arn:aws:states:us-east-1:111122223333:stateMachine:approvals" }
+  }
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { id = "us-east-1_abc", arn = "arn:aws:cognito-idp:us-east-1:111122223333:userpool/us-east-1_abc" }
+  }
   mock_resource "aws_sqs_queue" {
     defaults = { arn = "arn:aws:sqs:us-east-1:111122223333:jobs.fifo" }
   }
@@ -45,7 +63,6 @@ variables {
   log_retention_days = 14
   image_tag          = "abc1234"
   salesforce         = { domain = "https://acme.my.salesforce.com" }
-  slack_channel      = "C0123456789"
   clients            = { desktop = { callback_urls = ["http://localhost:3334/oauth/callback"] } }
 }
 
@@ -55,26 +72,31 @@ run "the_server_only_accepts_its_own_tokens" {
     error_message = "Unexpected address: ${output.mcp_url}"
   }
   assert {
-    condition     = module.mcp.environment["MCP_RESOURCE_URL"] == output.mcp_url
+    condition     = module.functions["mcp"].environment["MCP_RESOURCE_URL"] == output.mcp_url
     error_message = "The function and the API must agree on the address."
   }
   assert {
-    condition     = module.mcp.environment["MCP_ALLOWED_CLIENTS"] == output.client_ids["desktop"]
+    condition     = module.functions["mcp"].environment["MCP_ALLOWED_CLIENTS"] == output.client_ids["desktop"]
     error_message = "The function must accept exactly the clients of this pool."
   }
   assert {
-    condition     = module.api.authorization["ANY /mcp"] == "JWT"
-    error_message = "/mcp must require a token."
-  }
-  assert {
-    condition     = [for route, kind in module.api.authorization : route if kind != "JWT"] == ["GET /.well-known/oauth-protected-resource/mcp"]
-    error_message = "Only the sign-in metadata may be public."
+    condition = toset(module.api.public_routes) == toset([
+      "GET /.well-known/oauth-protected-resource/mcp",
+      "GET /settings",
+      "GET /settings/{file}",
+      "POST /slack/actions",
+    ])
+    error_message = "A route became public: ${join(", ", module.api.public_routes)}"
   }
 }
 
 run "credentials_stay_out_of_the_function" {
   assert {
-    condition     = length([for name in keys(module.mcp.environment) : name if strcontains(name, "CLIENT_SECRET")]) == 0
+    condition = alltrue(flatten([
+      for function in module.functions : [
+        for name in keys(function.environment) : !contains(["SF_CLIENT_SECRET", "SLACK_TOKEN", "SLACK_SIGNING_SECRET"], name)
+      ]
+    ]))
     error_message = "The function gets the name of the secret, never its value."
   }
 }
@@ -82,6 +104,7 @@ run "credentials_stay_out_of_the_function" {
 run "prod_cannot_drop_logs_early" {
   command = plan
   variables {
+    audit_lock         = { days = 365 }
     environment        = "prod"
     log_retention_days = 30
   }
@@ -91,6 +114,7 @@ run "prod_cannot_drop_logs_early" {
 run "prod_requires_a_second_factor" {
   command = plan
   variables {
+    audit_lock         = { days = 365 }
     environment        = "prod"
     log_retention_days = 365
     mfa                = "OPTIONAL"
@@ -184,27 +208,9 @@ run "every_message_carries_its_scheduled_time" {
     error_message = "The scheduler only fills in the time when the brackets arrive as they are."
   }
   assert {
-    condition     = jsondecode(module.schedules.messages["find-meetings"]).minutes_ahead == 60
+    condition     = jsondecode(module.schedules.messages["find-meetings"]).every_minutes == 15
     error_message = "Numbers must reach the job as numbers."
   }
-}
-
-run "schedules_can_be_turned_off" {
-  variables {
-    meeting_briefs = { enabled = false }
-  }
-  assert {
-    condition     = module.schedules.states["find-meetings"] == "DISABLED" && module.schedules.states["pipeline-summary"] == "ENABLED"
-    error_message = "Each schedule has its own switch."
-  }
-}
-
-run "needs_a_channel_id" {
-  command = plan
-  variables {
-    slack_channel = "#sales"
-  }
-  expect_failures = [var.slack_channel]
 }
 
 run "reserves_room_for_the_queue" {
@@ -215,10 +221,30 @@ run "reserves_room_for_the_queue" {
   expect_failures = [var.jobs_function]
 }
 
-run "a_brief_needs_time_to_be_read" {
+run "only_the_writer_can_write_to_salesforce" {
+  assert {
+    condition     = [for name, function in local.functions : name if contains(function.secrets, "salesforce-write")] == ["writer"]
+    error_message = "The credential with write access belongs to the writer alone."
+  }
+  assert {
+    condition     = alltrue([for name in local.functions["decision"].secrets : name == "slack-signing"])
+    error_message = "The function open to the internet must hold no other credential."
+  }
+}
+
+run "audit_entries_are_locked_in_prod" {
   command = plan
   variables {
-    meeting_briefs = { minutes_ahead = 5 }
+    environment        = "prod"
+    log_retention_days = 365
+    audit_lock         = { mode = "COMPLIANCE", days = 30 }
   }
-  expect_failures = [var.meeting_briefs]
+  expect_failures = [var.audit_lock]
+}
+
+run "the_workflow_does_not_share_a_name_with_a_function" {
+  assert {
+    condition     = !contains([for name in keys(local.functions) : "${local.name}-${name}"], local.workflow_name)
+    error_message = "Both create a role with their name, so the apply would stop halfway."
+  }
 }

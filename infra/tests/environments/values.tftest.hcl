@@ -26,6 +26,24 @@ mock_provider "aws" {
   mock_resource "aws_lambda_alias" {
     defaults = { arn = "arn:aws:lambda:us-east-1:111122223333:function:jobs:live" }
   }
+  mock_resource "aws_dynamodb_table" {
+    defaults = {
+      arn        = "arn:aws:dynamodb:us-east-1:111122223333:table/table"
+      stream_arn = "arn:aws:dynamodb:us-east-1:111122223333:table/table/stream/1"
+    }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::audit" }
+  }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-east-1:111122223333:alarms" }
+  }
+  mock_resource "aws_sfn_state_machine" {
+    defaults = { arn = "arn:aws:states:us-east-1:111122223333:stateMachine:approvals" }
+  }
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { id = "us-east-1_abc", arn = "arn:aws:cognito-idp:us-east-1:111122223333:userpool/us-east-1_abc" }
+  }
   mock_resource "aws_sqs_queue" {
     defaults = { arn = "arn:aws:sqs:us-east-1:111122223333:jobs.fifo" }
   }
@@ -44,7 +62,6 @@ variables {
   aws_account_id = "111122223333"
   image_tag      = "abc1234"
   salesforce     = { domain = "https://acme.my.salesforce.com" }
-  slack_channel  = "C0123456789"
 }
 
 run "values_are_accepted" {

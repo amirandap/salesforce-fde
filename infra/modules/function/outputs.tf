@@ -18,3 +18,7 @@ output "environment" {
   description = "Plain settings, for tests."
   value       = var.environment
 }
+
+output "alias_arn" {
+  value = aws_lambda_alias.live.arn
+}

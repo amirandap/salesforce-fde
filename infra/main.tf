@@ -1,4 +1,10 @@
 locals {
+  metrics = "salesforce-fde/${var.environment}"
+
+  salesforce = {
+    SF_DOMAIN      = var.salesforce.domain
+    SF_API_VERSION = var.salesforce.api_version
+  }
   name    = "${var.name_prefix}-${var.environment}"
   is_prod = var.environment == "prod"
 }
@@ -32,22 +38,53 @@ module "boundary" {
 }
 
 # Terraform creates the secret empty. Its value is set by hand and never touches the state.
-resource "aws_secretsmanager_secret" "salesforce_read" {
-  #checkov:skip=CKV2_AWS_57:Salesforce has no rotation API for these. A new value is used at the next login
+# Terraform creates the secrets empty. Their values are set by hand and never touch the state.
+locals {
+  secrets = {
+    salesforce-read  = "JSON with client_id and client_secret of the read-only Salesforce app"
+    salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities"
+    slack            = "JSON with the token of the Slack app"
+    slack-signing    = "JSON with the signing_secret of the Slack app"
+  }
+  secret_arns = { for name, secret in aws_secretsmanager_secret.this : name => secret.arn }
+}
 
-  name                    = "${local.name}/salesforce-read"
-  description             = "JSON with client_id and client_secret of the read-only Salesforce app"
+resource "aws_secretsmanager_secret" "this" {
+  #checkov:skip=CKV2_AWS_57:Neither service has a rotation API for these. A new value is used right away
+  for_each = local.secrets
+
+  name                    = "${local.name}/${each.key}"
+  description             = each.value
   kms_key_id              = module.encryption.key_arn
   recovery_window_in_days = local.is_prod ? 30 : 7
 }
 
-resource "aws_secretsmanager_secret" "slack" {
-  #checkov:skip=CKV2_AWS_57:Slack bot tokens do not expire. A new value is used by the next job
+module "tables" {
+  source   = "./modules/table"
+  for_each = local.tables
 
-  name                    = "${local.name}/slack"
-  description             = "JSON with the token of the Slack app"
-  kms_key_id              = module.encryption.key_arn
-  recovery_window_in_days = local.is_prod ? 30 : 7
+  name                = "${local.name}-${each.key}"
+  kms_key_arn         = module.encryption.key_arn
+  deletion_protection = local.is_prod
+  keys                = each.value.keys
+  expires_attribute   = each.value.expires
+  stream              = each.key == "proposals"
+}
+
+locals {
+  tables = {
+    settings   = { keys = { partition = "scope", sort = "version", sort_type = "N" }, expires = "" }
+    proposals  = { keys = { partition = "id" }, expires = "expires_at" }
+    deliveries = { keys = { partition = "id" }, expires = "expires_at" }
+  }
+}
+
+module "audit" {
+  source = "./modules/archive"
+
+  name        = "${local.name}-audit-${var.aws_account_id}"
+  kms_key_arn = module.encryption.key_arn
+  lock        = var.audit_lock
 }
 
 module "identity" {
@@ -58,34 +95,24 @@ module "identity" {
   account_id          = var.aws_account_id
   deletion_protection = local.is_prod
   mfa                 = var.mfa
-  clients             = var.clients
+
+  clients = merge(
+    { for name, client in var.clients : name => merge(client, { scope = "read" }) },
+    {
+      settings-page = {
+        callback_urls        = [local.settings_url]
+        logout_urls          = [local.settings_url]
+        access_token_minutes = 60
+        refresh_token_days   = 1
+        scope                = "settings"
+      }
+    },
+  )
 }
 
-module "mcp" {
-  source = "./modules/function"
-
-  name                 = "${local.name}-mcp"
-  region               = var.region
-  account_id           = var.aws_account_id
-  image_uri            = "${module.registry.repository_url}:${var.image_tag}"
-  handler              = "salesforce_fde.functions.mcp"
-  settings             = var.mcp_function
-  kms_key_arn          = module.encryption.key_arn
-  permissions_boundary = module.boundary.arn
-  log_retention_days   = var.log_retention_days
-  secret_arns          = [aws_secretsmanager_secret.salesforce_read.arn]
-
-  environment = {
-    SF_DOMAIN           = var.salesforce.domain
-    SF_API_VERSION      = var.salesforce.api_version
-    SF_SECRET_ARN       = aws_secretsmanager_secret.salesforce_read.arn
-    WATCH_IDLE_DAYS     = var.pipeline_rules.idle_days
-    WATCH_CLOSING_DAYS  = var.pipeline_rules.closing_days
-    MCP_RESOURCE_URL    = "${module.api.endpoint}/mcp"
-    MCP_ISSUER          = module.identity.issuer
-    MCP_SCOPE           = module.identity.read_scope
-    MCP_ALLOWED_CLIENTS = join(",", values(module.identity.client_ids))
-  }
+locals {
+  settings_url      = "${module.api.endpoint}/settings"
+  assistant_clients = [for name, id in module.identity.client_ids : id if name != "settings-page"]
 }
 
 module "api" {
@@ -99,13 +126,28 @@ module "api" {
   auth = {
     issuer     = module.identity.issuer
     client_ids = values(module.identity.client_ids)
-    scope      = module.identity.read_scope
   }
 
-  function = {
-    name       = module.mcp.function_name
-    alias      = module.mcp.alias_name
-    invoke_arn = module.mcp.alias_invoke_arn
+  functions = {
+    for name in ["mcp", "decision", "settings"] : name => {
+      name       = module.functions[name].function_name
+      alias      = module.functions[name].alias_name
+      invoke_arn = module.functions[name].alias_invoke_arn
+    }
+  }
+
+  routes = {
+    "ANY /mcp"          = { function = "mcp", scope = module.identity.read_scope }
+    "GET /api/settings" = { function = "settings", scope = module.identity.settings_scope }
+    "PUT /api/settings" = { function = "settings", scope = module.identity.settings_scope }
+
+    # Tells a client where to sign in, so it answers before there is a token. RFC 9728.
+    "GET /.well-known/oauth-protected-resource/mcp" = { function = "mcp" }
+    # Slack has no token of ours. The function checks its signature.
+    "POST /slack/actions" = { function = "decision" }
+    # The page itself. Its data comes from /api/settings.
+    "GET /settings"        = { function = "settings" }
+    "GET /settings/{file}" = { function = "settings" }
   }
 }
 
@@ -119,61 +161,6 @@ module "jobs_queue" {
   max_attempts               = var.jobs_function.max_attempts
 }
 
-# Finding meetings queues one more job for each.
-data "aws_iam_policy_document" "jobs" {
-  statement {
-    sid       = "QueueJobs"
-    actions   = ["sqs:SendMessage"]
-    resources = [module.jobs_queue.arn]
-  }
-
-  statement {
-    sid       = "EncryptJobs"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-    resources = [module.encryption.key_arn]
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["sqs.${var.region}.amazonaws.com"]
-    }
-  }
-}
-
-module "jobs" {
-  source = "./modules/function"
-
-  name                 = "${local.name}-jobs"
-  region               = var.region
-  account_id           = var.aws_account_id
-  image_uri            = "${module.registry.repository_url}:${var.image_tag}"
-  handler              = "salesforce_fde.functions.jobs"
-  settings             = var.jobs_function
-  kms_key_arn          = module.encryption.key_arn
-  permissions_boundary = module.boundary.arn
-  log_retention_days   = var.log_retention_days
-  extra_policy         = data.aws_iam_policy_document.jobs.json
-  secret_arns = [
-    aws_secretsmanager_secret.salesforce_read.arn,
-    aws_secretsmanager_secret.slack.arn,
-  ]
-
-  queue = {
-    arn             = module.jobs_queue.arn
-    max_concurrency = var.jobs_function.max_concurrency
-  }
-
-  environment = {
-    SF_DOMAIN          = var.salesforce.domain
-    SF_API_VERSION     = var.salesforce.api_version
-    SF_SECRET_ARN      = aws_secretsmanager_secret.salesforce_read.arn
-    SLACK_SECRET_ARN   = aws_secretsmanager_secret.slack.arn
-    SLACK_CHANNEL      = var.slack_channel
-    JOBS_QUEUE_URL     = module.jobs_queue.url
-    WATCH_IDLE_DAYS    = var.pipeline_rules.idle_days
-    WATCH_CLOSING_DAYS = var.pipeline_rules.closing_days
-  }
-}
-
 module "schedules" {
   source = "./modules/schedules"
 
@@ -184,21 +171,58 @@ module "schedules" {
   permissions_boundary = module.boundary.arn
   queue_arn            = module.jobs_queue.arn
 
+  # Whether each job does anything, and at what time, is decided in the settings page.
   schedules = {
     pipeline-summary = {
-      enabled    = var.pipeline_summary.enabled
-      expression = var.pipeline_summary.schedule
-      timezone   = var.pipeline_summary.timezone
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
       message    = jsonencode({ job = "pipeline_summary" })
     }
     find-meetings = {
-      enabled    = var.meeting_briefs.enabled
-      expression = "rate(${var.meeting_briefs.every_minutes} minutes)"
-      message = jsonencode({
-        job           = "find_meetings"
-        minutes_ahead = var.meeting_briefs.minutes_ahead
-        every_minutes = var.meeting_briefs.every_minutes
-      })
+      enabled    = true
+      expression = "cron(0/${var.look_for_meetings_every} * * * ? *)"
+      message    = jsonencode({ job = "find_meetings", every_minutes = var.look_for_meetings_every })
     }
+  }
+}
+
+module "approval_flow" {
+  source = "./modules/approval_flow"
+
+  name                   = local.workflow_name
+  region                 = var.region
+  account_id             = var.aws_account_id
+  kms_key_arn            = module.encryption.key_arn
+  permissions_boundary   = module.boundary.arn
+  log_retention_days     = var.log_retention_days
+  approvals_function_arn = module.functions["approvals"].alias_arn
+  writer_function_arn    = module.functions["writer"].alias_arn
+  table                  = module.tables["proposals"]
+}
+
+module "monitoring" {
+  source = "./modules/monitoring"
+
+  name              = local.name
+  region            = var.region
+  kms_key_arn       = module.encryption.key_arn
+  metrics_namespace = local.metrics
+  emails            = var.alarms.emails
+  api_id            = module.api.id
+  state_machine_arn = module.approval_flow.arn
+  failed_jobs_queue = "${local.name}-jobs-failed.fifo"
+  archive_function  = module.functions["archive"].function_name
+
+  functions = {
+    for name, function in local.functions : name => {
+      name            = "${local.name}-${name}"
+      timeout_seconds = function.settings.timeout_seconds
+    }
+  }
+
+  limits = {
+    errors          = var.alarms.errors
+    slow_percent    = var.alarms.slow_percent
+    archive_lag_min = var.alarms.archive_lag_minutes
   }
 }

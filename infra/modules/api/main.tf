@@ -13,16 +13,23 @@ variable "auth" {
   type = object({
     issuer     = string
     client_ids = list(string)
-    scope      = string
   })
 }
 
-variable "function" {
-  type = object({
+variable "routes" {
+  description = "Which function answers each route. Without a scope the route is public."
+  type = map(object({
+    function = string
+    scope    = optional(string)
+  }))
+}
+
+variable "functions" {
+  type = map(object({
     name       = string
     alias      = string
     invoke_arn = string
-  })
+  }))
 }
 
 resource "aws_apigatewayv2_api" "this" {
@@ -43,30 +50,25 @@ resource "aws_apigatewayv2_authorizer" "token" {
   }
 }
 
-resource "aws_apigatewayv2_integration" "function" {
+resource "aws_apigatewayv2_integration" "this" {
+  for_each = var.functions
+
   api_id                 = aws_apigatewayv2_api.this.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = var.function.invoke_arn
+  integration_uri        = each.value.invoke_arn
   payload_format_version = "2.0"
 }
 
-resource "aws_apigatewayv2_route" "mcp" {
+resource "aws_apigatewayv2_route" "this" {
+  #checkov:skip=CKV_AWS_309:The public routes are named and explained where they are declared
+  for_each = var.routes
+
   api_id               = aws_apigatewayv2_api.this.id
-  route_key            = "ANY /mcp"
-  target               = "integrations/${aws_apigatewayv2_integration.function.id}"
-  authorization_type   = "JWT"
-  authorizer_id        = aws_apigatewayv2_authorizer.token.id
-  authorization_scopes = [var.auth.scope]
-}
-
-# Tells a client where to sign in, so it has to answer before there is a token.
-resource "aws_apigatewayv2_route" "metadata" {
-  #checkov:skip=CKV_AWS_309:Public by definition, RFC 9728. It returns no Salesforce data
-
-  api_id             = aws_apigatewayv2_api.this.id
-  route_key          = "GET /.well-known/oauth-protected-resource/mcp"
-  target             = "integrations/${aws_apigatewayv2_integration.function.id}"
-  authorization_type = "NONE"
+  route_key            = each.key
+  target               = "integrations/${aws_apigatewayv2_integration.this[each.value.function].id}"
+  authorization_type   = each.value.scope == null ? "NONE" : "JWT"
+  authorizer_id        = each.value.scope == null ? null : aws_apigatewayv2_authorizer.token.id
+  authorization_scopes = each.value.scope == null ? null : [each.value.scope]
 }
 
 module "logs" {
@@ -106,14 +108,14 @@ resource "aws_apigatewayv2_stage" "default" {
 }
 
 resource "aws_lambda_permission" "api" {
-  for_each = toset([aws_apigatewayv2_route.mcp.route_key, aws_apigatewayv2_route.metadata.route_key])
+  for_each = var.routes
 
   statement_id  = "api-${substr(sha256(each.key), 0, 8)}"
   action        = "lambda:InvokeFunction"
-  function_name = var.function.name
-  qualifier     = var.function.alias
+  function_name = var.functions[each.value.function].name
+  qualifier     = var.functions[each.value.function].alias
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.this.execution_arn}/*/*${split(" ", each.key)[1]}"
+  source_arn    = "${aws_apigatewayv2_api.this.execution_arn}/*/${replace(replace(each.key, "ANY ", "*"), "/ |{[^}]+}/", "*")}"
 }
 
 output "endpoint" {
@@ -121,10 +123,11 @@ output "endpoint" {
   value       = aws_apigatewayv2_api.this.api_endpoint
 }
 
-output "authorization" {
-  description = "How each route is protected, for tests."
-  value = {
-    for route in [aws_apigatewayv2_route.mcp, aws_apigatewayv2_route.metadata] :
-    route.route_key => route.authorization_type
-  }
+output "public_routes" {
+  description = "Routes that answer without a token, for tests."
+  value       = [for route in aws_apigatewayv2_route.this : route.route_key if route.authorization_type == "NONE"]
+}
+
+output "id" {
+  value = aws_apigatewayv2_api.this.id
 }

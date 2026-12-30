@@ -10,6 +10,8 @@ variable "mfa" {
 variable "clients" {
   type = map(object({
     callback_urls        = set(string)
+    scope                = string
+    logout_urls          = optional(set(string), [])
     access_token_minutes = number
     refresh_token_days   = number
   }))
@@ -63,7 +65,13 @@ resource "aws_cognito_resource_server" "crm" {
 
   scope {
     scope_name        = "read"
-    scope_description = "Read accounts, contacts and opportunities"
+    scope_description = "Read the CRM and propose changes"
+  }
+
+  # Only the settings page asks for it, so an assistant's token cannot change settings.
+  scope {
+    scope_name        = "settings"
+    scope_description = "Open the settings page"
   }
 }
 
@@ -77,8 +85,9 @@ resource "aws_cognito_user_pool_client" "this" {
 
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = concat(["openid"], aws_cognito_resource_server.crm.scope_identifiers)
+  allowed_oauth_scopes                 = ["openid", "${aws_cognito_resource_server.crm.identifier}/${each.value.scope}"]
   callback_urls                        = each.value.callback_urls
+  logout_urls                          = each.value.logout_urls
   supported_identity_providers         = ["COGNITO"]
 
   access_token_validity  = each.value.access_token_minutes
@@ -92,6 +101,23 @@ resource "aws_cognito_user_pool_client" "this" {
 
   enable_token_revocation       = true
   prevent_user_existence_errors = "ENABLED"
+}
+
+# Its members can change the settings.
+resource "aws_cognito_user_group" "admins" {
+  name         = "admins"
+  user_pool_id = aws_cognito_user_pool.this.id
+}
+
+output "user_pool" {
+  value = {
+    id  = aws_cognito_user_pool.this.id
+    arn = aws_cognito_user_pool.this.arn
+  }
+}
+
+output "settings_scope" {
+  value = "crm/settings"
 }
 
 output "issuer" {

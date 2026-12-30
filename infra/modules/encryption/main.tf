@@ -39,7 +39,24 @@ data "aws_iam_policy_document" "key" {
       values = [
         "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/lambda/${var.name}-*",
         "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/apigateway/${var.name}",
+        "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/vendedlogs/states/${var.name}-*",
       ]
+    }
+  }
+
+  # Alarms publish to an encrypted topic.
+  statement {
+    sid       = "AlarmsOfThisAccount"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [var.account_id]
     }
   }
 }

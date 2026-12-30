@@ -5,16 +5,11 @@ output "mcp_url" {
 
 output "client_ids" {
   description = "OAuth client id of each assistant."
-  value       = module.identity.client_ids
+  value       = { for name, id in module.identity.client_ids : name => id if name != "settings-page" }
 }
 
 output "sign_in_url" {
   value = module.identity.sign_in_url
-}
-
-output "salesforce_secret" {
-  description = "Secret to fill with client_id and client_secret."
-  value       = aws_secretsmanager_secret.salesforce_read.name
 }
 
 output "repository_url" {
@@ -26,7 +21,21 @@ output "kms_key_arn" {
   value = module.encryption.key_arn
 }
 
-output "slack_secret" {
-  description = "Secret to fill with the token of the Slack app."
-  value       = aws_secretsmanager_secret.slack.name
+output "secrets" {
+  description = "Secrets to fill, with the JSON each one expects."
+  value       = { for name, secret in aws_secretsmanager_secret.this : secret.name => secret.description }
+}
+
+output "settings_url" {
+  description = "Where people in the admins group choose channels, approvers and schedules."
+  value       = local.settings_url
+}
+
+output "slack_actions_url" {
+  description = "Interactivity request URL of the Slack app."
+  value       = "${module.api.endpoint}/slack/actions"
+}
+
+output "user_pool_id" {
+  value = module.identity.user_pool.id
 }
