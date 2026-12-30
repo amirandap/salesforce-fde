@@ -209,6 +209,18 @@ def test_a_click_must_come_from_slack_just_now(world, forged):
     assert world.item()["status"] == "pending"
 
 
+def test_a_decision_is_counted_once_by_who_worked_out_the_change(world, monkeypatch, capsys):
+    monkeypatch.setenv("METRICS_NAMESPACE", "test")
+    world.proposal = propose(world.org, amount=5, source="call_notes.v1")
+    world.ask()
+    capsys.readouterr()
+    world.click("rejected")
+    world.click("rejected")
+    first, again = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert (first["rejected"], first["prompt"]) == (1, "call_notes.v1")
+    assert "rejected" not in again
+
+
 def test_the_first_decision_wins(world):
     world.ask()
     world.click("rejected")

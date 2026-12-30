@@ -32,6 +32,7 @@ class Proposal(TypedDict):
     changes: list[Change]
     reason: str
     requested_by: str
+    source: str
 
 
 def propose(
@@ -43,8 +44,12 @@ def propose(
     next_step: str | None = None,
     close_date: date | None = None,
     amount: float | None = None,
+    source: str = "assistant",
 ) -> Proposal:
-    """Compare what is asked with what Salesforce has now. Nothing is written."""
+    """Compare what is asked with what Salesforce has now. Nothing is written.
+
+    `source` is who worked out the change: the assistant, or a prompt of this project.
+    """
     if not reason.strip():
         raise ValueError("reason cannot be empty, the approver reads it")
     wanted = {
@@ -71,6 +76,7 @@ def propose(
         "changes": changes,
         "reason": reason.strip(),
         "requested_by": requested_by,
+        "source": source,
     }
 
 

@@ -13,6 +13,14 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+# Measured only by some operations: calls to a model, and decisions on proposals.
+_SOMETIMES = {
+    "input_tokens": "Count",
+    "output_tokens": "Count",
+    "cost_usd": "None",
+    "approved": "Count",
+    "rejected": "Count",
+}
 _current: ContextVar[dict | None] = ContextVar("operation", default=None)
 
 
@@ -21,6 +29,8 @@ def operation(name: str, **fields: Any) -> Iterator[dict]:
     """Measure one operation. Add to the yielded record what is only known at the end."""
     record = {"operation": name, "run_id": uuid.uuid4().hex, "outcome": "ok", **fields}
     record |= {"salesforce_calls": 0, "salesforce_ms": 0.0}
+    if outer := _current.get():
+        record["parent_run_id"] = outer["run_id"]
     token = _current.set(record)
     started = time.perf_counter()
     try:
@@ -56,11 +66,13 @@ def _write(record: dict) -> None:
         return
     metrics = {
         "Namespace": namespace,
-        "Dimensions": [["operation"]],
+        # With a prompt, also by version, to compare one with the next.
+        "Dimensions": [["operation"], *([["operation", "prompt"]] if "prompt" in record else [])],
         "Metrics": [
             {"Name": "duration_ms", "Unit": "Milliseconds"},
             {"Name": "salesforce_ms", "Unit": "Milliseconds"},
             {"Name": "errors", "Unit": "Count"},
+            *({"Name": name, "Unit": unit} for name, unit in _SOMETIMES.items() if name in record),
         ],
     }
     line = {

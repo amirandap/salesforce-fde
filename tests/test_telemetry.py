@@ -36,3 +36,15 @@ def test_silent_unless_asked(capsys):
     with telemetry.operation("x"):
         pass
     assert capsys.readouterr().out == ""
+
+
+def test_a_model_call_is_measured_by_prompt_and_linked_to_its_tool(lines):
+    with telemetry.operation("tool.propose_from_notes") as tool:
+        with telemetry.operation("model.call_notes", prompt="call_notes.v1") as record:
+            record["cost_usd"] = 0.02
+    model, _ = lines()
+    assert model["parent_run_id"] == tool["run_id"]
+    [metrics] = model["_aws"]["CloudWatchMetrics"]
+    assert metrics["Dimensions"] == [["operation"], ["operation", "prompt"]]
+    measured = {metric["Name"] for metric in metrics["Metrics"]}
+    assert "cost_usd" in measured and "input_tokens" not in measured

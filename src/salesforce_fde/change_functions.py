@@ -55,19 +55,22 @@ def decision(event: dict, context: Any) -> dict:
     if not click:
         return {"statusCode": 200}
     with telemetry.operation("approval_decision", proposal_id=click["proposal_id"]) as record:
-        problem = _decide(click)
+        problem = _decide(click, record)
         record["decision"] = "refused" if problem else click["status"]
         if problem:
             _reply(click["reply_to"], problem)
     return {"statusCode": 200}
 
 
-def _decide(click: dict) -> str | None:
+def _decide(click: dict, record: dict) -> str | None:
     """Returns what to tell the person when the click changes nothing."""
     if click["user"] not in operating_settings().current().approvers:
         return "You are not on the list of people who can approve changes."
     try:
         item = _store().decide(click["proposal_id"], click["status"], click["user"])
+        # Counted once, by who worked out the change. Rejections show which prompt to improve.
+        record[click["status"]] = 1
+        record["prompt"] = json.loads(item["proposal"]).get("source", "assistant")
     except AlreadyDecided as error:
         item = error.item
         # Saved, but the workflow may not have heard about it. Pressing again tells it.
