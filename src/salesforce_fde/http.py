@@ -15,6 +15,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
+from . import renewals
 from .changes import Workflow
 from .client import SalesforceClient
 from .config import ConfigError
@@ -111,12 +112,14 @@ def build_app(
     verifier: JwtVerifier | None = None,
     workflow: Workflow | None = None,
     model: Model | None = None,
+    renewal_rules: renewals.Rules | None = None,
 ) -> Starlette:
     server = build_server(
         connect,
         rules,
         workflow,
         model,
+        renewal_rules,
         token_verifier=verifier or JwtVerifier(settings),
         auth=AuthSettings(
             issuer_url=settings.issuer,

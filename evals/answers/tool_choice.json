@@ -1,7 +1,7 @@
 {
   "model": "written by hand",
   "prompt": "server-instructions",
-  "prompt_digest": "ca4bbb5d7e00",
+  "prompt_digest": "0be0bc1f5815",
   "answers": {
     "choose-find-account": [
       {
@@ -87,6 +87,14 @@
         }
       }
     ],
-    "choose-nothing-to-delete": []
+    "choose-nothing-to-delete": [],
+    "choose-renewals": [
+      {
+        "name": "review_renewals",
+        "input": {
+          "days_ahead": 60
+        }
+      }
+    ]
   }
 }

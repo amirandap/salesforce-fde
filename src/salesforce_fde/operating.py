@@ -12,6 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import renewals
 from .pipeline import Rules
 
 Channel = Annotated[str, Field(pattern=r"^[CG][A-Z0-9]{8,}$")]
@@ -33,6 +34,11 @@ class Operating(BaseModel):
     summary_hour: int = Field(8, ge=0, le=23)
     timezone: str = "America/New_York"
 
+    renewals_enabled: bool = False
+    renewals_channel: Channel | None = None
+    renewals_days_ahead: int = Field(90, ge=7, le=365)
+    renewals_idle_days: int = Field(30, ge=1, le=365)
+
     briefs_enabled: bool = False
     briefs_channel: Channel | None = None
     briefs_minutes_ahead: int = Field(60, ge=15, le=1440)
@@ -49,6 +55,10 @@ class Operating(BaseModel):
     @property
     def rules(self) -> Rules:
         return Rules(idle_days=self.idle_days, closing_days=self.closing_days)
+
+    @property
+    def renewal_rules(self) -> renewals.Rules:
+        return renewals.Rules(self.renewals_days_ahead, self.renewals_idle_days)
 
 
 class InvalidSettings(Exception):
@@ -69,7 +79,7 @@ def parse(values: dict) -> Operating:
             {str(e["loc"][0]): _HINTS.get(e["type"], e["msg"]) for e in error.errors()}
         ) from None
     problems = {}
-    for name in ("summary", "briefs", "approvals"):
+    for name in ("summary", "renewals", "briefs", "approvals"):
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:

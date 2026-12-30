@@ -10,7 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import briefs, call_notes, changes, crm, pipeline, telemetry
+from . import briefs, call_notes, changes, crm, pipeline, renewals, telemetry
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
@@ -20,6 +20,7 @@ INSTRUCTIONS = (
     "Read-only access to Salesforce accounts, contacts and opportunities. "
     "Find the account first, then use its Id to list contacts or opportunities. "
     "To see which deals need attention, use review_pipeline. "
+    "For contracts about to end, use review_renewals. "
     "Before a meeting, use prepare_meeting."
 )
 PROPOSALS = (
@@ -40,6 +41,7 @@ def build_server(
     rules: pipeline.Rules | None = None,
     workflow: changes.Workflow | None = None,
     model: Model | None = None,
+    renewal_rules: renewals.Rules | None = None,
     **options: Any,
 ) -> MCPServer:
     """Without a workflow to approve changes, the server can only read.
@@ -47,6 +49,7 @@ def build_server(
     With a model too, it can work out the changes from call notes.
     """
     rules = rules or pipeline.Rules()
+    renewal_rules = renewal_rules or renewals.Rules()
     instructions = INSTRUCTIONS + (PROPOSALS if workflow else "")
     instructions += CALL_NOTES if workflow and model else ""
     server = MCPServer("salesforce-fde", instructions=instructions, **options)
@@ -118,6 +121,27 @@ def build_server(
         chosen = pipeline.Rules(idle_days=idle_days, closing_days=closing_days)
         report = read(pipeline.review, rules=chosen, owner=owner)
         return {**report, "deals": report["deals"][:limit]}
+
+    @server.tool(annotations=READ_ONLY)
+    def review_renewals(
+        owner: Annotated[str | None, Field(description="Any part of the contract owner's name")] = (
+            None
+        ),
+        days_ahead: Annotated[
+            int, Field(ge=1, le=365, description="Contracts that end within this many days")
+        ] = renewal_rules.days_ahead,
+        idle_days: Annotated[
+            int, Field(ge=1, description="Days without activity before a renewal is at risk")
+        ] = renewal_rules.idle_days,
+        limit: Limit = 50,
+    ) -> renewals.Report:
+        """Check the contracts about to end and return the ones at risk, with the reasons.
+
+        The totals count every contract at risk, even when `limit` returns fewer.
+        """
+        chosen = renewals.Rules(days_ahead=days_ahead, idle_days=idle_days)
+        report = read(renewals.review, rules=chosen, owner=owner)
+        return {**report, "contracts": report["contracts"][:limit]}
 
     @server.tool(annotations=READ_ONLY)
     def list_meetings(

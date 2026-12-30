@@ -17,6 +17,10 @@ MEETING_FIELDS = (
     "Id, Subject, StartDateTime, EndDateTime, Location, AccountId, "
     "Account.Name, Who.Name, Owner.Name, Owner.Email"
 )
+CONTRACT_FIELDS = (
+    "Id, ContractNumber, StartDate, EndDate, AccountId, "
+    "Account.Name, Account.LastActivityDate, Owner.Name"
+)
 TASK_FIELDS = "Id, Subject, Status, Priority, ActivityDate, Owner.Name"
 
 
@@ -112,6 +116,43 @@ def find_meeting(client: SalesforceClient, event_id: str) -> dict | None:
 def list_open_tasks(client: SalesforceClient, account_id: str, limit: int = 50) -> list[dict]:
     where = [f"AccountId = {soql.record_id(account_id)}", "IsClosed = false"]
     return _select(client, TASK_FIELDS, "Task", where, "ActivityDate ASC NULLS LAST", limit)
+
+
+def list_ending_contracts(
+    client: SalesforceClient, start: date, end: date, owner: str | None = None
+) -> list[dict]:
+    """Active contracts whose last day is from `start` to `end`, both included."""
+    where = _ending(start, end)
+    if owner:
+        where.append(f"Owner.Name LIKE {soql.contains(owner)}")
+    return _select(client, CONTRACT_FIELDS, "Contract", where, "EndDate ASC", None)
+
+
+def accounts_with_open_deals(client: SalesforceClient, start: date, end: date) -> list[str]:
+    """Among the accounts with a contract that ends in the period, once per deal."""
+    return _accounts(client, "Opportunity", ["IsClosed = false"], start, end)
+
+
+def accounts_with_urgent_cases(client: SalesforceClient, start: date, end: date) -> list[str]:
+    """Among the accounts with a contract that ends in the period, once per case."""
+    return _accounts(client, "Case", ["IsClosed = false", "Priority = 'High'"], start, end)
+
+
+def _accounts(
+    client: SalesforceClient, table: str, where: list[str], start: date, end: date
+) -> list[str]:
+    ending = f"SELECT AccountId FROM Contract WHERE {' AND '.join(_ending(start, end))}"
+    where = [*where, f"AccountId IN ({ending})"]
+    return [row["AccountId"] for row in _select(client, "AccountId", table, where, "Id ASC", None)]
+
+
+def _ending(start: date, end: date) -> list[str]:
+    # The names of the statuses can be changed in each org. Their codes cannot.
+    return [
+        "StatusCode = 'Activated'",
+        f"EndDate >= {start.isoformat()}",
+        f"EndDate <= {end.isoformat()}",
+    ]
 
 
 # Salesforce keeps one more copy of the event for every person invited, marked IsChild.

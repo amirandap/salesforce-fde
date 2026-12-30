@@ -71,7 +71,10 @@ def _nest(row: dict) -> dict:
     for name, value in row.items():
         parent, _, child = name.partition(".")
         if child:
-            record[parent] = {**(record.get(parent) or {}), child: value} if value else None
+            # Without a related record Salesforce sends null, not an object full of nulls.
+            known = record.setdefault(parent, None)
+            if value is not None or known:
+                record[parent] = {**(known or {}), child: value}
         else:
             record[name] = bool(value) if name.startswith("Is") else value
     return record

@@ -111,7 +111,7 @@ def test_a_release_must_not_do_worse_than_the_last_one(live, capsys):
     assert run.main(["--bucket", "evals", "--accept", saved_runs()[0]]) == 0
     capsys.readouterr()
     assert live("choose-prepare", extra=["--minimum", "0.5", "--tolerance", "0.05"]) == 1
-    assert "tool_choice passed 91% and needs 95%" in capsys.readouterr().out
+    assert "tool_choice passed 92% and needs 95%" in capsys.readouterr().out
     assert live("choose-prepare", extra=["--minimum", "0.5", "--tolerance", "0.2"]) == 0
 
 

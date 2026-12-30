@@ -48,6 +48,8 @@ def test_nobody_overwrites_what_they_did_not_see(aws, based_on):
         ({"summary_enabled": True}, "summary_channel"),
         ({"approvals_enabled": True, "approvals_channel": "C0APPROVE1"}, "approvers"),
         ({"approvers": ["C0APPROVE1"]}, "approvers"),
+        ({"renewals_enabled": True}, "renewals_channel"),
+        ({"renewals_days_ahead": 6}, "renewals_days_ahead"),
         ({"timezone": "Mars/Base"}, "timezone"),
         ({"call_notes_enabled": True}, "call_notes_enabled"),
         ({"summary_hour": 24}, "summary_hour"),

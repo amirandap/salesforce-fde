@@ -37,6 +37,7 @@ def test_every_tool_is_marked_read_only():
         "list_contacts",
         "list_opportunities",
         "review_pipeline",
+        "review_renewals",
         "list_meetings",
         "prepare_meeting",
     }
