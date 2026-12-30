@@ -109,7 +109,25 @@ def check_lambda(image: str) -> None:
         raise SystemExit("the function answered a request that had no token")
 
 
+def check_settings_page(image: str) -> None:
+    """The page travels inside the package, so a wrong build would leave it out."""
+    code = (
+        "from salesforce_fde.settings_page import handler\n"
+        "for name in ('', '/app.js', '/app.css'):\n"
+        "    event = {'rawPath': '/settings' + name}\n"
+        "    event['requestContext'] = {'http': {'method': 'GET'}}\n"
+        "    print(handler(event, None)['statusCode'])\n"
+    )
+    command = ["docker", "run", "--rm", "-e", "SIGN_IN_URL=https://login.example.com"]
+    command += ["--entrypoint", "python", image, "-c", code]
+    statuses = subprocess.check_output(command, text=True).split()
+    print("settings page:", *statuses)
+    if statuses != ["200"] * 3:
+        raise SystemExit("the settings page is not complete in the image")
+
+
 image = sys.argv[1]
 asyncio.run(asyncio.wait_for(check_stdio(image), timeout=60))
 check_http(image)
+check_settings_page(image)
 check_lambda(image)

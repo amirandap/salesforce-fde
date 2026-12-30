@@ -1,15 +1,19 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
-`pipeline_summary` posts Pipeline Watch in the team channel. `find_meetings` looks for meetings
-about to start and queues a `meeting_brief` for each one, so one that fails is retried alone.
+`pipeline_summary` posts Pipeline Watch. It is called every hour and works in the one the team
+chose. `find_meetings` looks for meetings about to start and queues a `meeting_brief` for each
+one, so one that fails is retried alone.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from . import briefs, crm, pipeline
 from .client import SalesforceClient
+from .deliveries import Deliveries
+from .operating import DAYS, Operating
 from .slack import Slack, clock, escape
 
 MOST = 10  # of each kind in a message, it has to be read in the elevator
@@ -19,9 +23,9 @@ MOST = 10  # of each kind in a message, it has to be read in the elevator
 class Jobs:
     salesforce: SalesforceClient
     slack: Slack
-    channel: str
+    settings: Operating
     enqueue: Callable[[dict, str], None]
-    rules: pipeline.Rules = field(default_factory=pipeline.Rules)
+    deliveries: Deliveries
 
     def run(self, message: dict) -> None:
         jobs = {
@@ -36,28 +40,44 @@ class Jobs:
         jobs[name](**arguments)
 
     def pipeline_summary(self, scheduled_at: str) -> None:
-        report = pipeline.review(self.salesforce, self.rules)
-        self.slack.post(self.channel, escape(pipeline.summary(report)))
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        due = (chosen.summary_day, chosen.summary_hour) == (DAYS[now.weekday()], now.hour)
+        if not chosen.summary_enabled or not due:
+            return
+        report = pipeline.review(self.salesforce, chosen.rules)
+        text = escape(pipeline.summary(report))
+        self.deliveries.once(
+            f"summary {now:%Y-%m-%d}", lambda: self.slack.post(chosen.summary_channel, text)
+        )
 
-    def find_meetings(self, scheduled_at: str, minutes_ahead: int, every_minutes: int) -> None:
+    def find_meetings(self, scheduled_at: str, every_minutes: int) -> None:
+        if not self.settings.briefs_enabled:
+            return
         # Counted from the scheduled time, so a late or repeated run sees the same meetings
         # and consecutive runs leave no gap between them.
-        start = datetime.fromisoformat(scheduled_at) + timedelta(minutes=minutes_ahead)
+        start = datetime.fromisoformat(scheduled_at) + timedelta(
+            minutes=self.settings.briefs_minutes_ahead
+        )
         end = start + timedelta(minutes=every_minutes)
         for meeting in crm.list_meetings(self.salesforce, start, end, limit=None):
             self.enqueue({"job": "meeting_brief", "event_id": meeting["Id"]}, meeting["Id"])
 
     def meeting_brief(self, event_id: str) -> None:
         meeting = crm.find_meeting(self.salesforce, event_id)
-        if not meeting:  # cancelled since it was found
+        if not meeting or not self.settings.briefs_enabled:  # cancelled or turned off since
             return
-        brief = briefs.prepare(self.salesforce, meeting["AccountId"], self.rules)
+        brief = briefs.prepare(self.salesforce, meeting["AccountId"], self.settings.rules)
         email = meeting.get("OwnerEmail")
         person = self.slack.user_id(email) if email else None
         text = brief_text(meeting, brief)
         if not person:
             text = f"For {escape(meeting['Owner'] or 'nobody assigned')}\n{text}"
-        self.slack.post(person or self.channel, text)
+        channel = person or self.settings.briefs_channel
+        # A meeting that moves gets a new brief.
+        self.deliveries.once(
+            f"brief {event_id} {meeting['StartDateTime']}", lambda: self.slack.post(channel, text)
+        )
 
 
 def brief_text(meeting: dict, brief: briefs.Brief) -> str:

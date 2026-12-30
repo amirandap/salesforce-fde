@@ -2,14 +2,15 @@
 
 from collections.abc import Callable
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 from mcp.server import MCPServer
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import briefs, crm, pipeline
+from . import briefs, changes, crm, pipeline, telemetry
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
@@ -20,6 +21,10 @@ INSTRUCTIONS = (
     "To see which deals need attention, use review_pipeline. "
     "Before a meeting, use prepare_meeting."
 )
+PROPOSALS = (
+    " To change an opportunity, use propose_update. A person approves it in Slack before anything "
+    "is written, so say it was proposed, not done."
+)
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to return")]
@@ -28,14 +33,18 @@ Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to
 def build_server(
     connect: Callable[[], SalesforceClient],
     rules: pipeline.Rules | None = None,
+    workflow: changes.Workflow | None = None,
     **options: Any,
 ) -> MCPServer:
+    """Without a workflow to approve changes, the server can only read."""
     rules = rules or pipeline.Rules()
-    server = MCPServer("salesforce-fde", instructions=INSTRUCTIONS, **options)
+    instructions = INSTRUCTIONS + (PROPOSALS if workflow else "")
+    server = MCPServer("salesforce-fde", instructions=instructions, **options)
 
     def read(question: Callable[..., Any], **arguments) -> Any:
         try:
-            return question(connect(), **arguments)
+            with telemetry.operation(f"tool.{question.__name__}"):
+                return question(connect(), **arguments)
         except (AuthError, ConfigError, SalesforceError, ValueError) as error:
             raise ToolError(str(error)) from error
 
@@ -116,4 +125,67 @@ def build_server(
         """Everything to know before talking to an account: people, open deals and open tasks."""
         return read(briefs.prepare, account_id=account_id, rules=rules)
 
+    if workflow:
+        _add_changes(server, connect, workflow)
     return server
+
+
+class Proposed(TypedDict):
+    id: str
+    status: str
+    opportunity: str
+    changes: list[changes.Change]
+
+
+def _add_changes(
+    server: MCPServer, connect: Callable[[], SalesforceClient], workflow: changes.Workflow
+) -> None:
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    def propose_update(
+        opportunity_id: Annotated[str, Field(description="Opportunity Id")],
+        reason: Annotated[
+            str, Field(max_length=500, description="Why, in one sentence the approver can check")
+        ],
+        stage: Annotated[str | None, Field(max_length=255, description="New stage")] = None,
+        next_step: Annotated[str | None, Field(max_length=255, description="New next step")] = None,
+        close_date: Annotated[date | None, Field(description="New close date, YYYY-MM-DD")] = None,
+        amount: Annotated[float | None, Field(ge=0, description="New amount")] = None,
+    ) -> Proposed:
+        """Ask for a change to an open opportunity. It is written only if a person approves it.
+
+        Send only the fields that change. Returns an id to follow with proposal_status.
+        """
+        token = get_access_token()
+        try:
+            with telemetry.operation("tool.propose_update") as record:
+                proposal = changes.propose(
+                    connect(),
+                    opportunity_id,
+                    reason=reason,
+                    requested_by=(token and token.subject) or "unknown",
+                    stage=stage,
+                    next_step=next_step,
+                    close_date=close_date,
+                    amount=amount,
+                )
+                record["proposal_id"] = proposal["id"]
+                workflow.start(proposal)
+        except (AuthError, ConfigError, SalesforceError, ValueError) as error:
+            raise ToolError(str(error)) from error
+        return {
+            "id": proposal["id"],
+            "status": "waiting for approval",
+            "opportunity": proposal["opportunity"],
+            "changes": proposal["changes"],
+        }
+
+    @server.tool(annotations=READ_ONLY)
+    def proposal_status(
+        proposal_id: Annotated[str, Field(description="Id returned by propose_update")],
+    ) -> str:
+        """How a proposal is going: in progress, applied, rejected, expired or failed."""
+        try:
+            with telemetry.operation("tool.proposal_status", proposal_id=proposal_id):
+                return workflow.status(proposal_id)
+        except ValueError as error:
+            raise ToolError(str(error)) from error

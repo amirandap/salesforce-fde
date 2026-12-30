@@ -1,6 +1,7 @@
-"""Credentials kept in AWS Secrets Manager."""
+"""What every function reads from AWS: credentials, the team's settings and who someone is."""
 
 import json
+import os
 from collections.abc import Mapping
 from typing import Any
 
@@ -8,11 +9,13 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .config import ConfigError
+from .operating import SettingsTable
 
 # Variable that names each secret, and where each of its keys ends up.
 _SECRETS = {
     "SF_SECRET_ARN": {"client_id": "SF_CLIENT_ID", "client_secret": "SF_CLIENT_SECRET"},
     "SLACK_SECRET_ARN": {"token": "SLACK_TOKEN"},
+    "SLACK_SIGNING_SECRET_ARN": {"signing_secret": "SLACK_SIGNING_SECRET"},
 }
 
 
@@ -35,3 +38,20 @@ def with_secret(
     except (KeyError, TypeError, ValueError):
         # The original error can quote the secret, so it stops here.
         raise ConfigError(f"{source} must hold JSON with {' and '.join(keys)}") from None
+
+
+def operating_settings() -> SettingsTable:
+    return SettingsTable(boto3.resource("dynamodb").Table(os.environ["SETTINGS_TABLE"]))
+
+
+def email_of(user: str) -> str:
+    """The access token only carries an opaque user id. People recognize an email."""
+    pool = os.environ.get("USER_POOL_ID")
+    if not pool:
+        return user
+    identity = boto3.client("cognito-idp")
+    try:
+        found = identity.admin_get_user(UserPoolId=pool, Username=user)
+    except identity.exceptions.UserNotFoundException:
+        return user
+    return next((a["Value"] for a in found["UserAttributes"] if a["Name"] == "email"), user)

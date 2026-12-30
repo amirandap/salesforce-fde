@@ -15,6 +15,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
+from .changes import Workflow
 from .client import SalesforceClient
 from .config import ConfigError
 from .pipeline import Rules
@@ -107,10 +108,12 @@ def build_app(
     settings: RemoteSettings,
     rules: Rules | None = None,
     verifier: JwtVerifier | None = None,
+    workflow: Workflow | None = None,
 ) -> Starlette:
     server = build_server(
         connect,
         rules,
+        workflow,
         token_verifier=verifier or JwtVerifier(settings),
         auth=AuthSettings(
             issuer_url=settings.issuer,

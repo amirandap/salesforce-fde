@@ -1,11 +1,21 @@
+import boto3
 import pytest
 
 from evals.run import _FixedDate
 from evals.sample_org import SampleOrg
 from salesforce_fde import crm
+from salesforce_fde.deliveries import Deliveries
 from salesforce_fde.jobs import Jobs, brief_text
+from salesforce_fde.operating import Operating
+from salesforce_fde.slack import SlackError
 
 NORTHWIND = "00U000000000001AAA"
+SETTINGS = Operating(
+    summary_enabled=True,
+    summary_channel="C0SUMMARY1",
+    briefs_enabled=True,
+    briefs_channel="C0BRIEFS01",
+)
 
 
 class Slack:
@@ -31,25 +41,44 @@ def queued():
 
 
 @pytest.fixture
-def jobs(monkeypatch, slack, queued):
+def deliveries(aws):
+    return Deliveries(boto3.resource("dynamodb").Table("deliveries"))
+
+
+@pytest.fixture
+def jobs(monkeypatch, slack, queued, deliveries):
     monkeypatch.setattr(crm, "date", _FixedDate)
-    return Jobs(SampleOrg(), slack, "C-SALES", lambda *sent: queued.append(sent))
+    return Jobs(SampleOrg(), slack, SETTINGS, lambda *sent: queued.append(sent), deliveries)
 
 
-def find(at, ahead=60, every=15):
-    return {
-        "job": "find_meetings",
-        "scheduled_at": at,
-        "minutes_ahead": ahead,
-        "every_minutes": every,
-    }
+def find(at, every=15):
+    return {"job": "find_meetings", "scheduled_at": at, "every_minutes": every}
 
 
-def test_monday_summary_goes_to_the_channel(jobs, slack):
-    jobs.run({"job": "pipeline_summary", "scheduled_at": "2026-12-28T13:00:00Z"})
+def summary(at):
+    return {"job": "pipeline_summary", "scheduled_at": at}
+
+
+def test_the_summary_goes_to_its_channel(jobs, slack):
+    jobs.run(summary("2026-12-28T13:00:00Z"))
     [(channel, text)] = slack.posts
-    assert channel == "C-SALES"
+    assert channel == "C0SUMMARY1"
     assert text.startswith("Pipeline on 2026-12-28: 3 of 5 open deals need attention")
+
+
+def test_the_summary_runs_once_a_week_at_the_chosen_local_hour(jobs, slack):
+    for day in range(28, 32):
+        for hour in range(24):
+            jobs.run(summary(f"2026-12-{day}T{hour:02}:00:00Z"))
+    assert len(slack.posts) == 1
+
+
+def test_nothing_runs_while_it_is_turned_off(slack, queued, deliveries):
+    jobs = Jobs(SampleOrg(), slack, Operating(), lambda *sent: queued.append(sent), deliveries)
+    jobs.run(summary("2026-12-28T13:00:00Z"))
+    jobs.run(find("2026-12-29T13:00:00Z"))
+    jobs.run({"job": "meeting_brief", "event_id": NORTHWIND})
+    assert slack.posts == queued == []
 
 
 def test_queues_one_brief_per_meeting(jobs, queued, slack):
@@ -78,9 +107,27 @@ def test_the_brief_goes_to_whoever_owns_the_meeting(jobs, slack):
 def test_an_owner_without_slack_gets_it_through_the_channel(jobs, slack):
     jobs.run({"job": "meeting_brief", "event_id": "00U000000000003AAA"})
     [(channel, text)] = slack.posts
-    assert channel == "C-SALES"
+    assert channel == "C0BRIEFS01"
     assert text.startswith("For Marcus Lee\n*Harbor &amp; Pine Hotels*")
     assert "◦ Closes in 3 days with no next step" in text
+
+
+def test_a_retry_does_not_repeat_a_brief(jobs, slack):
+    for _ in range(3):
+        jobs.run({"job": "meeting_brief", "event_id": NORTHWIND})
+    assert len(slack.posts) == 1
+
+
+@pytest.mark.parametrize(("refused", "sent"), [(True, 1), (False, 0)])
+def test_only_a_clear_refusal_is_tried_again(jobs, slack, monkeypatch, refused, sent):
+    def fail(channel, text):
+        raise SlackError("chat.postMessage", "x", refused)
+
+    with monkeypatch.context() as broken, pytest.raises(SlackError):
+        broken.setattr(slack, "post", fail)
+        jobs.run({"job": "meeting_brief", "event_id": NORTHWIND})
+    jobs.run({"job": "meeting_brief", "event_id": NORTHWIND})
+    assert len(slack.posts) == sent
 
 
 def test_a_cancelled_meeting_is_skipped(jobs, slack):

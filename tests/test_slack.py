@@ -21,7 +21,8 @@ def slack(answer, seen=None):
 
 def test_posts_with_the_token_in_the_header():
     seen = []
-    slack(httpx.Response(200, json={"ok": True}), seen).post("C1", "5 < 6 & rising")
+    answer = httpx.Response(200, json={"ok": True, "channel": "C1", "ts": "1.2"})
+    assert slack(answer, seen).post("C1", "5 < 6 & rising") == ("C1", "1.2")
     assert seen[0].url == "https://slack.com/api/chat.postMessage"
     assert seen[0].headers["Authorization"] == "Bearer hunter2"
     body = parse_qs(seen[0].content.decode())

@@ -16,7 +16,9 @@ dependencies = [
     "mangum>=0.19",
     "mcp>=2.4,<3",
     "pyjwt[crypto]>=2.10",
+    "pydantic>=2.7",
     "starlette>=0.40",
+    "tzdata>=2025.1",
     "uvicorn>=0.30",
 ]
 
@@ -24,7 +26,7 @@ dependencies = [
 salesforce-fde = "salesforce_fde.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["moto[cognitoidp,dynamodb,s3,secretsmanager,stepfunctions]>=5", "pytest>=8", "ruff>=0.6"]
 
 [tool.ruff]
 line-length = 100

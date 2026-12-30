@@ -2,7 +2,7 @@
 
     python -m evals.run [--case ID] [--output results.jsonl]
 
-Each case holds a question, the tool call that answers it and the records that must come back.
+Each case holds a question, the tool call that answers it and what must come back.
 The calls go through the MCP server, the same way a client makes them.
 """
 
@@ -50,31 +50,49 @@ async def run_case(client: Client, case: dict) -> dict:
     started = time.perf_counter()
     result = await client.call_tool(case["tool"], case["arguments"])
     error = result.content[0].text if result.is_error else None
-    content = {} if result.is_error else result.structured_content
-    lists = [value for value in content.values() if isinstance(value, list)]
-    records = [record for records in lists for record in records]
-    returned = [record["Id"] for record in records]
-    problems = {record["Id"]: record["Problems"] for record in records if "Problems" in record}
-    expected_problems = case.get("expected_problems", problems)
+    returned = _summary({} if result.is_error else result.structured_content)
+    expected = {name: case[f"expected_{name}"] for name in returned if f"expected_{name}" in case}
+    if "expected_error" in case:
+        passed = error is not None and case["expected_error"] in error
+    else:
+        passed = error is None and all(returned[name] == expected[name] for name in expected)
     return {
         "suite": case["suite"],
         "case": case["id"],
-        "passed": error is None
-        and returned == case["expected_ids"]
-        and problems == expected_problems,
-        "expected_ids": case["expected_ids"],
-        "returned_ids": returned,
-        "expected_problems": expected_problems,
-        "returned_problems": problems,
+        "passed": passed,
+        "expected": expected or case.get("expected_error"),
+        "returned": returned,
         "error": error,
         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
     }
 
 
+def _summary(content: dict) -> dict:
+    """The parts of an answer that a case can expect."""
+    lists = [value for value in content.values() if isinstance(value, list)]
+    records = [record for records in lists for record in records]
+    return {
+        "ids": [record["Id"] for record in records if "Id" in record],
+        "problems": {r["Id"]: r["Problems"] for r in records if "Problems" in r},
+        "changes": {r["field"]: r["after"] for r in records if "field" in r},
+        "result": content.get("result") if isinstance(content.get("result"), str) else None,
+    }
+
+
+class NobodyDecided:
+    """The approval workflow before anyone answers."""
+
+    def start(self, proposal: dict) -> None:
+        pass
+
+    def status(self, proposal_id: str) -> str:
+        return "in progress"
+
+
 async def run(cases: Iterable[dict]) -> list[dict]:
     org = SampleOrg()
     with patch.object(crm, "date", _FixedDate):
-        async with Client(build_server(lambda: org)) as client:
+        async with Client(build_server(lambda: org, workflow=NobodyDecided())) as client:
             return [await run_case(client, case) for case in cases]
 
 
@@ -93,9 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     for result in results:
         print(f"{'pass' if result['passed'] else 'FAIL'}  {result['suite']}/{result['case']}")
         if not result["passed"]:
-            print(f"      expected {result['expected_ids']} {result['expected_problems']}")
-            print(f"      returned {result['error'] or result['returned_ids']}", end=" ")
-            print(result["returned_problems"])
+            print(f"      expected {result['expected']}")
+            print(f"      returned {result['error'] or result['returned']}")
     passed = sum(result["passed"] for result in results)
     print(f"{passed} of {len(results)} passed")
 

@@ -77,6 +77,14 @@ def list_opportunities(
     return _select(client, OPPORTUNITY_FIELDS, "Opportunity", where, "CloseDate ASC", limit)
 
 
+def get_opportunity(client: SalesforceClient, opportunity_id: str) -> dict:
+    where = [f"Id = {soql.record_id(opportunity_id)}"]
+    found = _select(client, OPPORTUNITY_FIELDS, "Opportunity", where, "Name ASC", 1)
+    if not found:
+        raise ValueError(f"No opportunity with Id {opportunity_id}")
+    return found[0]
+
+
 def list_meetings(
     client: SalesforceClient, start: datetime, end: datetime, limit: int | None = 50
 ) -> list[dict]:

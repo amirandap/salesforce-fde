@@ -1,0 +1,38 @@
+"""Remembers what was sent, so a retry never repeats a message.
+
+A message is claimed before it is sent. If Slack refuses it, the claim is dropped and a retry sends
+it. If the answer never came, nobody knows whether it arrived: the claim stays, the error is
+reported and the message is not sent again.
+"""
+
+import time
+from collections.abc import Callable
+from typing import Any
+
+from botocore.exceptions import ClientError
+
+from .slack import SlackError
+
+KEEP_DAYS = 30
+
+
+class Deliveries:
+    def __init__(self, table: Any):
+        self._table = table
+
+    def once(self, key: str, send: Callable[[], Any]) -> bool:
+        """Returns False when it was already sent."""
+        item = {"id": key, "expires_at": int(time.time()) + KEEP_DAYS * 86400}
+        try:
+            self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(id)")
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        try:
+            send()
+        except SlackError as error:
+            if error.refused:
+                self._table.delete_item(Key={"id": key})
+            raise
+        return True

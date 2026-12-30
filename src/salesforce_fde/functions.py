@@ -8,11 +8,14 @@ from typing import Any
 import boto3
 from mangum import Mangum
 
-from .aws import with_secret
+from . import telemetry
+from .aws import operating_settings, with_secret
+from .changes import Workflow
 from .cli import connect
+from .deliveries import Deliveries
 from .http import JwtVerifier, RemoteSettings, build_app
 from .jobs import Jobs
-from .pipeline import Rules
+from .operating import Operating
 from .slack import Slack
 
 
@@ -25,7 +28,14 @@ def _remote() -> tuple[RemoteSettings, JwtVerifier]:
 def mcp(event: dict, context: Any) -> dict:
     """One API Gateway request. The Salesforce session and the signing keys outlive it."""
     settings, verifier = _remote()
-    app = build_app(connect, settings, Rules.from_env(os.environ), verifier)
+    arn = os.environ.get("CHANGES_WORKFLOW_ARN")
+    # A request without a token gets no further than the sign in, so it costs no read.
+    signed_in = "authorization" in event["headers"]
+    chosen = operating_settings().current() if signed_in else Operating()
+    workflow = None
+    if arn and chosen.approvals_enabled:
+        workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
+    app = build_app(connect, settings, chosen.rules, verifier, workflow)
     # The app object serves a single start and stop, and Mangum does both on every request.
     return Mangum(app, lifespan="on")(event, context)
 
@@ -42,8 +52,9 @@ def jobs(event: dict, context: Any) -> None:
         )
 
     slack = Slack.from_env(with_secret(os.environ, source="SLACK_SECRET_ARN"))
-    worker = Jobs(
-        connect(), slack, os.environ["SLACK_CHANNEL"], enqueue, Rules.from_env(os.environ)
-    )
+    deliveries = Deliveries(boto3.resource("dynamodb").Table(os.environ["DELIVERIES_TABLE"]))
+    worker = Jobs(connect(), slack, operating_settings().current(), enqueue, deliveries)
     for record in event["Records"]:
-        worker.run(json.loads(record["body"]))
+        message = json.loads(record["body"])
+        with telemetry.operation(f"job.{message.get('job')}"):
+            worker.run(message)

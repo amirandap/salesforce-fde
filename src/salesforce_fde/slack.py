@@ -1,5 +1,9 @@
-"""The two things this project asks of Slack: find a person and post a message."""
+"""What this project asks of Slack: find a person, post, update, and prove a click is real."""
 
+import hashlib
+import hmac
+import json
+import time
 from collections.abc import Mapping
 from datetime import datetime
 
@@ -9,9 +13,12 @@ from .config import ConfigError
 
 
 class SlackError(Exception):
-    def __init__(self, method: str, code: str):
+    """`refused` means Slack answered no. Otherwise the message may have arrived."""
+
+    def __init__(self, method: str, code: str, refused: bool = True):
         super().__init__(f"Slack {method} failed: {code}")
         self.code = code
+        self.refused = refused
 
 
 class Slack:
@@ -25,9 +32,20 @@ class Slack:
             raise ConfigError("Missing environment variables: SLACK_TOKEN")
         return cls(env["SLACK_TOKEN"], httpx.Client(timeout=10))
 
-    def post(self, channel: str, text: str) -> None:
-        """`channel` is a channel id, or a user id to write to one person."""
-        self._call("chat.postMessage", channel=channel, text=text, unfurl_links="false")
+    def post(self, channel: str, text: str, blocks: list[dict] | None = None) -> tuple[str, str]:
+        """`channel` is a channel id, or a user id to write to one person.
+
+        Returns what `update` needs to change the message later.
+        """
+        extra = {"blocks": json.dumps(blocks)} if blocks else {}
+        sent = self._call(
+            "chat.postMessage", channel=channel, text=text, unfurl_links="false", **extra
+        )
+        return sent["channel"], sent["ts"]
+
+    def update(self, channel: str, ts: str, text: str) -> None:
+        """Replace a message, buttons included."""
+        self._call("chat.update", channel=channel, ts=ts, text=text, blocks="[]")
 
     def user_id(self, email: str) -> str | None:
         try:
@@ -45,9 +63,11 @@ class Slack:
                 headers={"Authorization": f"Bearer {self._token}"},
             )
         except httpx.HTTPError as error:
-            raise SlackError(method, type(error).__name__) from error
+            refused = isinstance(error, httpx.ConnectError | httpx.ConnectTimeout)
+            raise SlackError(method, type(error).__name__, refused) from error
         if response.status_code != 200:
-            raise SlackError(method, f"HTTP {response.status_code}")
+            status = response.status_code
+            raise SlackError(method, f"HTTP {status}", refused=status < 500)
         # Slack answers 200 even when it refuses.
         body = response.json()
         if not body.get("ok"):
@@ -63,3 +83,13 @@ def escape(text: str) -> str:
 def clock(moment: datetime) -> str:
     """The time of day, shown to each reader in their own time zone."""
     return f"<!date^{int(moment.timestamp())}^{{time}}|{moment:%H:%M %Z}>"
+
+
+def is_from_slack(secret: str, headers: Mapping[str, str], body: str) -> bool:
+    """Check the signature, and that the request is recent enough not to be a replay."""
+    sent_at = headers.get("x-slack-request-timestamp", "")
+    if not sent_at.isdecimal() or abs(time.time() - int(sent_at)) > 300:
+        return False
+    signed = hmac.new(secret.encode(), f"v0:{sent_at}:{body}".encode(), hashlib.sha256)
+    received = headers.get("x-slack-signature", "")
+    return hmac.compare_digest(f"v0={signed.hexdigest()}".encode(), received.encode())

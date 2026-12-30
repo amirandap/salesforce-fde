@@ -1,0 +1,131 @@
+"""Settings the team changes without a release: channels, approvers, schedules and rules.
+
+Every save is a new version in the table, so the history is the data itself.
+"""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+from zoneinfo import available_timezones
+
+from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .pipeline import Rules
+
+Channel = Annotated[str, Field(pattern=r"^[CG][A-Z0-9]{8,}$")]
+Person = Annotated[str, Field(pattern=r"^[UW][A-Z0-9]{8,}$")]
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_HINTS = {
+    "string_pattern_mismatch": "Use the Slack id, like C0123456789 or U0123456789",
+}
+
+
+class Operating(BaseModel):
+    """Everything starts turned off. Nothing is posted until someone picks a channel."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    summary_enabled: bool = False
+    summary_channel: Channel | None = None
+    summary_day: Literal[DAYS] = "monday"
+    summary_hour: int = Field(8, ge=0, le=23)
+    timezone: str = "America/New_York"
+
+    briefs_enabled: bool = False
+    briefs_channel: Channel | None = None
+    briefs_minutes_ahead: int = Field(60, ge=15, le=1440)
+
+    approvals_enabled: bool = False
+    approvals_channel: Channel | None = None
+    approvers: list[Person] = Field(default=[], max_length=50)
+    approval_hours: int = Field(24, ge=1, le=168)
+
+    idle_days: int = Field(14, ge=1, le=365)
+    closing_days: int = Field(30, ge=1, le=365)
+
+    @property
+    def rules(self) -> Rules:
+        return Rules(idle_days=self.idle_days, closing_days=self.closing_days)
+
+
+class InvalidSettings(Exception):
+    def __init__(self, fields: dict[str, str]):
+        super().__init__(", ".join(fields))
+        self.fields = fields
+
+
+class Conflict(Exception):
+    """Someone saved while this person was editing."""
+
+
+def parse(values: dict) -> Operating:
+    try:
+        settings = Operating(**values)
+    except ValidationError as error:
+        raise InvalidSettings(
+            {str(e["loc"][0]): _HINTS.get(e["type"], e["msg"]) for e in error.errors()}
+        ) from None
+    problems = {}
+    for name in ("summary", "briefs", "approvals"):
+        if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
+            problems[f"{name}_channel"] = "Pick a channel before turning this on"
+    if settings.approvals_enabled and not settings.approvers:
+        problems["approvers"] = "Someone has to be able to approve"
+    if settings.timezone not in available_timezones():
+        problems["timezone"] = "Use a name like America/New_York"
+    if problems:
+        raise InvalidSettings(problems)
+    return settings
+
+
+class SettingsTable:
+    """`scope` is always "team". `version` goes up by one with every save."""
+
+    def __init__(self, table: Any):
+        self._table = table
+
+    def current(self) -> Operating:
+        latest = self.history(1)
+        return parse(latest[0]["values"]) if latest else Operating()
+
+    def history(self, limit: int = 20) -> list[dict]:
+        found = self._table.query(
+            KeyConditionExpression=Key("scope").eq("team"),
+            ScanIndexForward=False,
+            ConsistentRead=True,
+            Limit=limit,
+        )
+        return [_plain(item) for item in found["Items"]]
+
+    def save(self, values: dict, based_on: int, by: str) -> int:
+        """`based_on` is the version the person was looking at."""
+        settings = parse(values)
+        version = based_on + 1
+        item = {
+            "scope": "team",
+            "version": version,
+            "values": settings.model_dump(),
+            "saved_by": by,
+            "saved_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+        latest = self.history(1)
+        if (latest[0]["version"] if latest else 0) != based_on:
+            raise Conflict
+        try:
+            self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(version)")
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise Conflict from None
+            raise
+        return version
+
+
+def _plain(item: dict) -> dict:
+    """DynamoDB returns every number as a Decimal, and all of these are whole."""
+    values = {
+        name: int(value) if isinstance(value, Decimal) else value
+        for name, value in item["values"].items()
+    }
+    return {**item, "version": int(item["version"]), "values": values}

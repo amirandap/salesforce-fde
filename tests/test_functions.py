@@ -5,14 +5,29 @@ import pytest
 from evals.sample_org import SampleOrg
 from salesforce_fde import functions
 from salesforce_fde.http import JwtVerifier
+from salesforce_fde.operating import Operating
 
 from .test_http import ISSUER, SETTINGS, URL, Keys, Salesforce, token
+
+
+class Saved:
+    """A settings table where the team turned everything on."""
+
+    def current(self):
+        return Operating(
+            briefs_enabled=True,
+            briefs_channel="C0BRIEFS01",
+            approvals_enabled=True,
+            approvals_channel="C0APPROVE1",
+            approvers=["U0APPROVER"],
+        )
 
 
 @pytest.fixture
 def salesforce(monkeypatch):
     org = Salesforce()
     monkeypatch.setattr(functions, "connect", lambda: org)
+    monkeypatch.setattr(functions, "operating_settings", lambda: Saved())
     monkeypatch.setattr(
         functions, "_remote", lambda: (SETTINGS, JwtVerifier(SETTINGS, Keys(SETTINGS.jwks_url)))
     )
@@ -75,15 +90,15 @@ class Queue:
         self.sent.append(message)
 
 
-def test_jobs_run_from_the_queue(monkeypatch):
+def test_jobs_run_from_the_queue(aws, monkeypatch):
     queue = Queue()
     monkeypatch.setattr(functions.boto3, "client", lambda name: queue)
     monkeypatch.setattr(functions, "connect", SampleOrg)
     monkeypatch.setenv("SLACK_TOKEN", "token")
-    monkeypatch.setenv("SLACK_CHANNEL", "C1")
+    monkeypatch.setattr(functions, "operating_settings", lambda: Saved())
     monkeypatch.setenv("JOBS_QUEUE_URL", "https://sqs.example.com/jobs.fifo")
     job = {"job": "find_meetings", "scheduled_at": "2026-12-29T13:00:00Z"}
-    job |= {"minutes_ahead": 60, "every_minutes": 15}
+    job["every_minutes"] = 15
     functions.jobs({"Records": [{"body": json.dumps(job)}]}, None)
     [sent] = queue.sent
     assert sent["MessageGroupId"] == "00U000000000001AAA"

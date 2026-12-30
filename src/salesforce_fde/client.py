@@ -2,12 +2,15 @@ from collections.abc import Callable, Iterator
 
 import httpx
 
+from . import telemetry
 from .auth import Token, fetch_token
 from .config import Settings
 
 
 class SalesforceError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 class SalesforceClient:
@@ -35,21 +38,31 @@ class SalesforceClient:
             path = body.get("nextRecordsUrl")
             params = None  # the next-page URL already carries the cursor
 
+    def update(self, table: str, record_id: str, values: dict) -> None:
+        path = f"/services/data/v{self._api_version}/sobjects/{table}/{record_id}"
+        self._call("PATCH", path, json=values)
+
     def _get(self, path: str, params: dict | None) -> dict:
-        response = self._send(self._token or self._renew(), path, params)
+        return self._call("GET", path, params=params).json()
+
+    def _call(self, method: str, path: str, **content) -> httpx.Response:
+        response = self._send(self._token or self._renew(), method, path, **content)
         if response.status_code == 401:
-            response = self._send(self._renew(), path, params)
-        if response.status_code != 200:
-            raise SalesforceError(f"{response.status_code}: {response.text[:300]}")
-        return response.json()
+            response = self._send(self._renew(), method, path, **content)
+        if not response.is_success:
+            message = f"{response.status_code}: {response.text[:300]}"
+            raise SalesforceError(message, response.status_code)
+        return response
 
     def _renew(self) -> Token:
         self._token = self._login()
         return self._token
 
-    def _send(self, token: Token, path: str, params: dict | None) -> httpx.Response:
-        return self._http.get(
-            f"{token.instance_url}{path}",
-            params=params,
-            headers={"Authorization": f"Bearer {token.access_token}"},
-        )
+    def _send(self, token: Token, method: str, path: str, **content) -> httpx.Response:
+        with telemetry.timed("salesforce"):
+            return self._http.request(
+                method,
+                f"{token.instance_url}{path}",
+                headers={"Authorization": f"Bearer {token.access_token}"},
+                **content,
+            )

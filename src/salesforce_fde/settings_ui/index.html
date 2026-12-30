@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · salesforce-fde</title>
+<link rel="stylesheet" href="/settings/app.css">
+<script src="/settings/app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <h1>Settings</h1>
+  <button id="sign-out" class="plain" hidden>Sign out</button>
+</header>
+<p id="notice" role="status"></p>
+<main id="signed-out" hidden>
+  <p>Sign in to change where messages go, who approves changes and when things run.</p>
+  <button id="sign-in" class="primary">Sign in</button>
+</main>
+<main id="signed-in" hidden>
+<form novalidate>
+  <fieldset>
+    <legend>Pipeline summary</legend>
+    <label class="switch"><input type="checkbox" name="summary_enabled"> Post it every week</label>
+    <label>Channel <input name="summary_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <div class="row">
+      <label>Day <select name="summary_day"></select></label>
+      <label>Hour <select name="summary_hour"></select></label>
+      <label>Time zone <input name="timezone" list="timezones" autocomplete="off"></label>
+      <datalist id="timezones"></datalist>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Meeting briefs</legend>
+    <label class="switch"><input type="checkbox" name="briefs_enabled"> Send one before each customer meeting</label>
+    <label>Minutes before <input type="number" name="briefs_minutes_ahead" min="15" max="1440"></label>
+    <label>Channel for people who are not in Slack <input name="briefs_channel" placeholder="C0123456789" autocomplete="off"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Changes to Salesforce</legend>
+    <label class="switch"><input type="checkbox" name="approvals_enabled"> Let assistants propose changes</label>
+    <label>Channel for approvals <input name="approvals_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>People who can approve, one Slack member id per line <textarea name="approvers" rows="3" placeholder="U0123456789"></textarea></label>
+    <label>Hours before a proposal expires <input type="number" name="approval_hours" min="1" max="168"></label>
+  </fieldset>
+  <fieldset>
+    <legend>When a deal needs attention</legend>
+    <label>Days without activity <input type="number" name="idle_days" min="1" max="365"></label>
+    <label>Days before closing when a next step is required <input type="number" name="closing_days" min="1" max="365"></label>
+  </fieldset>
+  <div class="actions">
+    <button class="primary" id="save" disabled>Save</button>
+    <button type="button" class="plain" id="undo" disabled>Undo changes</button>
+  </div>
+</form>
+<section>
+  <h2>History</h2>
+  <ol id="history"></ol>
+</section>
+</main>
+</body>
+</html>
