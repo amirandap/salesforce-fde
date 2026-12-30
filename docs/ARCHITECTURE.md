@@ -40,7 +40,7 @@ flowchart LR
 | Step Functions | Holds a proposed change until a person approves it |
 | DynamoDB | Settings with their history, proposals, and which messages were already sent |
 | S3 with Object Lock | Audit archive that cannot be edited |
-| EventBridge Scheduler and SQS | Weekly pipeline report and meeting briefs, with retries and a dead letter queue |
+| EventBridge Scheduler and SQS | Weekly reports and meeting briefs, with retries and a dead letter queue |
 | Bedrock | Reads call notes and finds what changes in a deal |
 | Secrets Manager and KMS | Salesforce and Slack credentials, encrypted with a customer key |
 | CloudWatch, X-Ray and SNS | Dashboard, traces and alarms |

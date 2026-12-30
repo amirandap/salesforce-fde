@@ -20,13 +20,13 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Remote access | The same tools over HTTP, with an access token on every request | Done |
 | Pipeline Watch | Flags stalled or incomplete opportunities, with the reasons | Done |
 | Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
+| Renewal Radar | Contracts that end soon and what puts each one at risk, every week in Slack | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
 | Settings page | Channels, approvers, times and limits, with history | Done |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Done |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
 | Ask Your CRM | Read-only questions from Slack | Planned |
-| Renewal Radar | Renewals at risk, 90 days ahead | Planned |
 | Case Triage | Classifies support cases and drafts the reply | Planned |
 
 All of them sit on one MCP server, so any MCP client can use them.
@@ -62,6 +62,7 @@ docker build -t salesforce-fde .
 | `list_contacts` | People on an account, with title, email and phone |
 | `list_opportunities` | Deals by account, owner, stage, close date or days without activity |
 | `review_pipeline` | Open deals that need attention, biggest first |
+| `review_renewals` | Contracts about to end that are at risk, soonest first |
 | `list_meetings` | Meetings about an account between two moments |
 | `prepare_meeting` | People, open deals with their problems and open tasks of an account |
 | `propose_update` | Sends a change of stage, next step, close date or amount for approval |
@@ -92,7 +93,7 @@ What fails a check is left out, and the assistant is told which part and why. Th
 
 ## Settings
 
-An administrator changes these at `/settings`, without a deployment: which features are on, their Slack channels, who can approve and for how long, the day, hour and time zone of the summary, how early briefs go out, and when a deal counts as idle. Everything starts turned off.
+An administrator changes these at `/settings`, without a deployment: which features are on, their Slack channels, who can approve and for how long, the day, hour and time zone of the weekly reports, how early briefs go out, and when a deal or a renewal needs attention. Everything starts turned off.
 
 Each save is a new version with its author and what changed. If two people edit at once, the second is told to reload instead of overwriting the first.
 
@@ -111,11 +112,22 @@ An open deal is flagged when:
 docker run --rm --env-file .env salesforce-fde report --owner dana
 ```
 
+## Renewal Radar
+
+Every active contract that ends in the next 90 days is checked. It is at risk when:
+
+- the account has no open deal, so nobody is working on the renewal,
+- nobody has logged activity on the account in more than 30 days, or ever,
+- the account has open cases with priority High.
+
+It uses the standard Contract, Opportunity and Case objects, so the Salesforce user needs to read all three. Contracts need an end date and the Activated status. To see what it would say before the team does, choose a private channel first.
+
 ## In Slack
 
-Two things arrive without anyone asking, once the project is deployed:
+Three things arrive without anyone asking, once the project is deployed:
 
 - **Weekly summary.** Pipeline Watch in the team channel, Mondays at 8:00 unless the team picks another time.
+- **Renewals at risk.** Renewal Radar at the same time, in its own channel.
 - **Meeting Brief.** An hour before a meeting, its owner gets a direct message with the account, the people, the open deals with what is wrong with them, and the open tasks. If the owner's Salesforce email is not in Slack, it goes to the channel with their name.
 
 Meetings are Salesforce events related to an account. All-day events are left out. One created less than an hour before it starts gets no brief. A retry never repeats a message that may already have arrived.
