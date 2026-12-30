@@ -1,16 +1,16 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
-`pipeline_summary` posts Pipeline Watch. It is called every hour and works in the one the team
-chose. `find_meetings` looks for meetings about to start and queues a `meeting_brief` for each
-one, so one that fails is retried alone.
+`pipeline_summary` posts Pipeline Watch and `renewal_radar` the contracts at risk. Both are called
+every hour and work in the one the team chose. `find_meetings` looks for meetings about to start
+and queues a `meeting_brief` for each one, so one that fails is retried alone.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import briefs, crm, pipeline
+from . import briefs, crm, pipeline, renewals
 from .client import SalesforceClient
 from .deliveries import Deliveries
 from .operating import DAYS, Operating
@@ -30,6 +30,7 @@ class Jobs:
     def run(self, message: dict) -> None:
         jobs = {
             "pipeline_summary": self.pipeline_summary,
+            "renewal_radar": self.renewal_radar,
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
         }
@@ -41,15 +42,32 @@ class Jobs:
 
     def pipeline_summary(self, scheduled_at: str) -> None:
         chosen = self.settings
-        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
-        due = (chosen.summary_day, chosen.summary_hour) == (DAYS[now.weekday()], now.hour)
-        if not chosen.summary_enabled or not due:
+        day = self._report_day(scheduled_at)
+        if not chosen.summary_enabled or not day:
             return
         report = pipeline.review(self.salesforce, chosen.rules)
         text = escape(pipeline.summary(report))
         self.deliveries.once(
-            f"summary {now:%Y-%m-%d}", lambda: self.slack.post(chosen.summary_channel, text)
+            f"summary {day}", lambda: self.slack.post(chosen.summary_channel, text)
         )
+
+    def renewal_radar(self, scheduled_at: str) -> None:
+        chosen = self.settings
+        day = self._report_day(scheduled_at)
+        if not chosen.renewals_enabled or not day:
+            return
+        report = renewals.review(self.salesforce, chosen.renewal_rules)
+        text = escape(renewals.summary(report, chosen.renewals_days_ahead))
+        self.deliveries.once(
+            f"renewals {day}", lambda: self.slack.post(chosen.renewals_channel, text)
+        )
+
+    def _report_day(self, scheduled_at: str) -> date | None:
+        """The day in the team's time zone, when this is the hour of the weekly reports."""
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        due = (chosen.summary_day, chosen.summary_hour) == (DAYS[now.weekday()], now.hour)
+        return now.date() if due else None
 
     def find_meetings(self, scheduled_at: str, every_minutes: int) -> None:
         if not self.settings.briefs_enabled:

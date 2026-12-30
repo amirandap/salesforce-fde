@@ -13,6 +13,8 @@ NORTHWIND = "00U000000000001AAA"
 SETTINGS = Operating(
     summary_enabled=True,
     summary_channel="C0SUMMARY1",
+    renewals_enabled=True,
+    renewals_channel="C0RENEWAL1",
     briefs_enabled=True,
     briefs_channel="C0BRIEFS01",
 )
@@ -73,9 +75,26 @@ def test_the_summary_runs_once_a_week_at_the_chosen_local_hour(jobs, slack):
     assert len(slack.posts) == 1
 
 
+def test_the_renewals_go_to_their_channel_once_a_week(jobs, slack):
+    for day in range(28, 32):
+        for hour in range(24):
+            jobs.run({"job": "renewal_radar", "scheduled_at": f"2026-12-{day}T{hour:02}:00:00Z"})
+    [(channel, text)] = slack.posts
+    assert channel == "C0RENEWAL1"
+    assert text.startswith("Renewals on 2026-12-28: 3 of 4 that end in the next 90 days are at")
+    assert "Harbor &amp; Pine Hotels (contract 00000102, ends in 48 days, Marcus Lee)" in text
+
+
+def test_both_weekly_reports_are_sent_on_the_same_day(jobs, slack):
+    jobs.run(summary("2026-12-28T13:00:00Z"))
+    jobs.run({"job": "renewal_radar", "scheduled_at": "2026-12-28T13:00:00Z"})
+    assert [channel for channel, _ in slack.posts] == ["C0SUMMARY1", "C0RENEWAL1"]
+
+
 def test_nothing_runs_while_it_is_turned_off(slack, queued, deliveries):
     jobs = Jobs(SampleOrg(), slack, Operating(), lambda *sent: queued.append(sent), deliveries)
     jobs.run(summary("2026-12-28T13:00:00Z"))
+    jobs.run({"job": "renewal_radar", "scheduled_at": "2026-12-28T13:00:00Z"})
     jobs.run(find("2026-12-29T13:00:00Z"))
     jobs.run({"job": "meeting_brief", "event_id": NORTHWIND})
     assert slack.posts == queued == []
