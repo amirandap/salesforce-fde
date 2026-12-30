@@ -19,8 +19,10 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | MCP server | Search accounts, list contacts and filter opportunities, read-only | Done |
 | Remote access | The same tools over HTTP, with an access token on every request | Done |
 | Pipeline Watch | Flags stalled or incomplete opportunities, with the reasons | Done |
-| Monday summary | Posts the Pipeline Watch report in Slack every week | Done |
+| Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
+| Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
+| Settings page | Channels, approvers, times and limits, with history | Done |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Planned |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
 | Ask Your CRM | Read-only questions from Slack | Planned |
@@ -62,6 +64,25 @@ docker build -t salesforce-fde .
 | `review_pipeline` | Open deals that need attention, biggest first |
 | `list_meetings` | Meetings about an account between two moments |
 | `prepare_meeting` | People, open deals with their problems and open tasks of an account |
+| `propose_update` | Sends a change of stage, next step, close date or amount for approval |
+| `proposal_status` | What happened to a proposed change |
+
+The last two appear only in the deployed server, once approvals are on.
+
+## Changing Salesforce
+
+1. The assistant proposes a change to one open deal and says why.
+2. The approvals channel gets the current and the new value of each field, the reason, who asked, and two buttons.
+3. Someone on the approvers list decides. A click from anyone else does nothing, and the first decision is final.
+4. If approved, the change is written and the message shows how it ended.
+
+Nothing is written when the deal closed or a value changed after the proposal, or when nobody decides in time. The assistant never holds a credential that can write.
+
+## Settings
+
+An administrator changes these at `/settings`, without a deployment: which features are on, their Slack channels, who can approve and for how long, the day, hour and time zone of the summary, how early briefs go out, and when a deal counts as idle. Everything starts turned off.
+
+Each save is a new version with its author and what changed. If two people edit at once, the second is told to reload instead of overwriting the first.
 
 ## Pipeline Watch
 
@@ -72,7 +93,7 @@ An open deal is flagged when:
 - nobody has logged activity in more than 14 days, or ever,
 - it has no amount.
 
-`WATCH_CLOSING_DAYS` and `WATCH_IDLE_DAYS` change the limits. The same report is available without an AI client:
+`WATCH_CLOSING_DAYS` and `WATCH_IDLE_DAYS` change the limits when it runs on your machine. The deployed server takes them from the settings page. The same report is available without an AI client:
 
 ```bash
 docker run --rm --env-file .env salesforce-fde report --owner dana
@@ -82,12 +103,12 @@ docker run --rm --env-file .env salesforce-fde report --owner dana
 
 Two things arrive without anyone asking, once the project is deployed:
 
-- **Monday summary.** Pipeline Watch in the team channel, Mondays at 8:00.
+- **Weekly summary.** Pipeline Watch in the team channel, Mondays at 8:00 unless the team picks another time.
 - **Meeting Brief.** An hour before a meeting, its owner gets a direct message with the account, the people, the open deals with what is wrong with them, and the open tasks. If the owner's Salesforce email is not in Slack, it goes to the channel with their name.
 
-Meetings are Salesforce events related to an account. All-day events are left out. One created less than an hour before it starts gets no brief.
+Meetings are Salesforce events related to an account. All-day events are left out. One created less than an hour before it starts gets no brief. A retry never repeats a message that may already have arrived.
 
-The Slack app needs the bot scopes `chat:write`, `users:read` and `users:read.email`, and has to be in the channel. Times, time zone and switches are the `pipeline_summary` and `meeting_briefs` variables in `infra/environments`.
+The Slack app needs the bot scopes `chat:write`, `users:read` and `users:read.email`, and has to be in the channel. For approvals, turn on interactivity and use the `slack_actions_url` output as its request URL.
 
 ## Remote access
 
@@ -105,11 +126,11 @@ pytest
 python -m evals.run
 ```
 
-The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. They cover the tools, not yet a model choosing between them.
+The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool needs at least one case or the tests fail. They cover the tools, not yet a model choosing between them.
 
 ## Deployment
 
-Target: AWS, with Terraform. The remote server and the scheduled jobs are ready to deploy: API Gateway and Cognito in front, EventBridge Scheduler and SQS behind the jobs, one Lambda function for each with its own role and permissions boundary, and the credentials in Secrets Manager. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Target: AWS, with Terraform. API Gateway and Cognito are in front, EventBridge Scheduler and SQS run the jobs, Step Functions holds each change until someone approves it, and every Lambda function has its own role under a permissions boundary. A dashboard and alarms come with it. It is tested without an account and has not been applied to one yet. What comes next is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Sizes, limits, retention and allowed clients are typed variables, with one file per environment in `infra/environments`.
 
@@ -118,7 +139,6 @@ Create the state bucket, once per account:
 ```bash
 export TF_VAR_aws_account_id=<your account>
 export TF_VAR_salesforce='{domain="https://yourcompany.my.salesforce.com"}'
-export TF_VAR_slack_channel=<channel id>
 export TF_VAR_image_tag=$(git rev-parse --short HEAD)
 
 terraform -chdir=infra/bootstrap init
@@ -139,16 +159,17 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and store the credentials in two JSON files, `client_id` and `client_secret` for Salesforce and `token` for Slack:
+Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can edit opportunities.
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars
-aws secretsmanager put-secret-value \
-  --secret-id "$(terraform -chdir=infra output -raw salesforce_secret)" \
-  --secret-string file://salesforce.json
-aws secretsmanager put-secret-value \
-  --secret-id "$(terraform -chdir=infra output -raw slack_secret)" \
-  --secret-string file://slack.json
+terraform -chdir=infra output secrets
+
+for secret in salesforce-read salesforce-write slack slack-signing; do
+  aws secretsmanager put-secret-value \
+    --secret-id "salesforce-fde-dev/$secret" \
+    --secret-string "file://$secret.json"
+done
 ```
 
-Delete both files afterwards. In `dev` the schedules start turned off. Then add people to the Cognito user pool and give the MCP client the `mcp_url` and `client_ids` outputs.
+Delete the files afterwards. Then add people to the Cognito user pool, put whoever runs this in its `admins` group, and open `settings_url` to choose channels and turn things on. MCP clients need the `mcp_url` and `client_ids` outputs. Addresses in the `alarms` variable get an email when something breaks.
