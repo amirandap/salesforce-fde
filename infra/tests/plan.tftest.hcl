@@ -248,3 +248,61 @@ run "the_workflow_does_not_share_a_name_with_a_function" {
     error_message = "Both create a role with their name, so the apply would stop halfway."
   }
 }
+
+run "a_role_can_only_call_the_chosen_model" {
+  variables {
+    model = { id = "global.anthropic.claude-opus-5-5", input_price = 4, output_price = 20 }
+  }
+  assert {
+    condition     = [for name, function in local.functions : name if can(function.can.CallTheModel)] == ["mcp"]
+    error_message = "Only the server that offers call notes needs a model."
+  }
+  assert {
+    condition     = local.model.profile_arn == "arn:aws:bedrock:us-east-1:111122223333:inference-profile/global.anthropic.claude-opus-5-5"
+    error_message = "Unexpected profile: ${local.model.profile_arn}"
+  }
+  assert {
+    condition     = local.model.foundation_arns[1] == "arn:aws:bedrock:::foundation-model/anthropic.claude-opus-5-5"
+    error_message = "A global profile checks the model without a region or an account."
+  }
+  assert {
+    condition     = keys(local.functions["mcp"].can.CallTheModelThroughItsProfile.only_if) == ["bedrock:InferenceProfileArn"]
+    error_message = "The model must be reachable only through the profile."
+  }
+}
+
+run "a_model_needs_a_profile_and_a_price" {
+  command = plan
+  variables {
+    model = { id = "anthropic.claude-opus-5-5", input_price = 0 }
+  }
+  expect_failures = [var.model]
+}
+
+run "prod_never_moves_all_the_traffic_at_once" {
+  command = plan
+  variables {
+    environment        = "prod"
+    log_retention_days = 365
+    audit_lock         = { days = 365 }
+    release_traffic    = "CodeDeployDefault.LambdaAllAtOnce"
+  }
+  expect_failures = [var.release_traffic]
+}
+
+run "every_function_can_go_back" {
+  assert {
+    condition     = toset(keys(module.release.groups)) == toset(keys(local.functions))
+    error_message = "A function without a deployment group would stay on its first version."
+  }
+}
+
+run "the_evals_run_from_one_repository" {
+  variables {
+    github = { owner = "acme", owner_id = "1", repository = "crm", repository_id = "2" }
+  }
+  assert {
+    condition     = module.evals.runner == "repo:acme@1/crm@2:environment:dev-check"
+    error_message = "Unexpected subject: ${module.evals.runner}"
+  }
+}

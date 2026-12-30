@@ -7,6 +7,18 @@ locals {
   }
   name    = "${var.name_prefix}-${var.environment}"
   is_prod = var.environment == "prod"
+
+  # A profile id is a geography and a model: us.anthropic.claude-opus-5-5. A call through it is
+  # checked against the profile and against the model in the region that answers. For a global
+  # profile that region is empty.
+  model_name = replace(var.model.id, "/^[a-z]+\\./", "")
+  model = {
+    profile_arn = "arn:aws:bedrock:${var.region}:${var.aws_account_id}:inference-profile/${var.model.id}"
+    foundation_arns = [
+      "arn:aws:bedrock:*::foundation-model/${local.model_name}",
+      "arn:aws:bedrock:::foundation-model/${local.model_name}",
+    ]
+  }
 }
 
 module "encryption" {
@@ -35,9 +47,9 @@ module "boundary" {
   region      = var.region
   account_id  = var.aws_account_id
   kms_key_arn = module.encryption.key_arn
+  model_arns  = concat([local.model.profile_arn], local.model.foundation_arns)
 }
 
-# Terraform creates the secret empty. Its value is set by hand and never touches the state.
 # Terraform creates the secrets empty. Their values are set by hand and never touch the state.
 locals {
   secrets = {
@@ -222,7 +234,44 @@ module "monitoring" {
 
   limits = {
     errors          = var.alarms.errors
+    model_cost      = var.alarms.model_cost_per_day
+    rejected        = var.alarms.rejected_percent
     slow_percent    = var.alarms.slow_percent
     archive_lag_min = var.alarms.archive_lag_minutes
   }
+}
+
+module "release" {
+  source = "./modules/release"
+
+  name                 = local.name
+  region               = var.region
+  account_id           = var.aws_account_id
+  permissions_boundary = module.boundary.arn
+  traffic              = var.release_traffic
+
+  functions = {
+    for name in keys(local.functions) : name => {
+      name  = "${local.name}-${name}"
+      alias = module.functions[name].alias_name
+    }
+  }
+}
+
+module "evals" {
+  source = "./modules/evals"
+
+  name                 = local.name
+  region               = var.region
+  account_id           = var.aws_account_id
+  kms_key_arn          = module.encryption.key_arn
+  permissions_boundary = module.boundary.arn
+  scan_limit_gb        = var.athena_scan_limit_gb
+  model                = local.model
+
+  # The IDs stay the same if the repository or its owner changes name, or someone takes the old one.
+  runner = var.github == null ? null : join("", [
+    "repo:${var.github.owner}@${var.github.owner_id}/${var.github.repository}@${var.github.repository_id}",
+    ":environment:${var.environment}-check",
+  ])
 }

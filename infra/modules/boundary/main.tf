@@ -3,6 +3,11 @@ variable "region" { type = string }
 variable "account_id" { type = string }
 variable "kms_key_arn" { type = string }
 
+variable "model_arns" {
+  description = "The only model any role can call, as inference profile and foundation model."
+  type        = list(string)
+}
+
 locals {
   here = "${var.region}:${var.account_id}"
 }
@@ -10,7 +15,7 @@ locals {
 # The most any role of this project can ever do, whatever its own policy says.
 # A role gets what appears in both. Services join this list when a function needs them.
 data "aws_iam_policy_document" "this" {
-  #checkov:skip=CKV_AWS_356:X-Ray, log delivery and task answers do not support resource level permissions
+  #checkov:skip=CKV_AWS_356:X-Ray, log delivery, alarms and task answers do not support resource level permissions
   #checkov:skip=CKV_AWS_111:Same reason
 
   statement {
@@ -61,6 +66,31 @@ data "aws_iam_policy_document" "this" {
   }
 
   statement {
+    sid     = "KeepEvalResults"
+    actions = ["s3:GetObject", "s3:ListBucket", "s3:PutObject"]
+    resources = [
+      "arn:aws:s3:::${var.name}-evals-${var.account_id}",
+      "arn:aws:s3:::${var.name}-evals-${var.account_id}/*",
+    ]
+  }
+
+  statement {
+    sid       = "CallTheModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = var.model_arns
+  }
+
+  statement {
+    sid = "MoveTrafficInRelease"
+    actions = [
+      "lambda:GetAlias",
+      "lambda:GetProvisionedConcurrencyConfig",
+      "lambda:UpdateAlias",
+    ]
+    resources = ["arn:aws:lambda:${local.here}:function:${var.name}-*"]
+  }
+
+  statement {
     sid     = "RunApprovals"
     actions = ["lambda:InvokeFunction", "states:DescribeExecution", "states:StartExecution"]
     resources = [
@@ -80,6 +110,7 @@ data "aws_iam_policy_document" "this" {
   statement {
     sid = "AnswerTasksAndDeliverLogs"
     actions = [
+      "cloudwatch:DescribeAlarms",
       "dynamodb:ListStreams",
       "logs:CreateLogDelivery",
       "logs:DeleteLogDelivery",

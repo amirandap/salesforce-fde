@@ -39,3 +39,18 @@ output "slack_actions_url" {
 output "user_pool_id" {
   value = module.identity.user_pool.id
 }
+
+output "release_application" {
+  description = "CodeDeploy application that scripts/release.py moves traffic with."
+  value       = module.release.application
+}
+
+output "evals" {
+  description = "Bucket of the eval results and the Athena workgroup to query them."
+  value       = { bucket = module.evals.bucket, workgroup = module.evals.workgroup }
+}
+
+output "model" {
+  description = "Model that reads call notes, for the release to test before anything changes."
+  value       = var.model
+}

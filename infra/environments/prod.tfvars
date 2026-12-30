@@ -28,3 +28,5 @@ audit_lock = {
   mode = "COMPLIANCE"
   days = 365
 }
+
+release_traffic = "CodeDeployDefault.LambdaCanary10Percent10Minutes"

@@ -23,6 +23,8 @@ variable "functions" {
 variable "limits" {
   type = object({
     errors          = number
+    model_cost      = number
+    rejected        = number
     slow_percent    = number
     archive_lag_min = number
   })
@@ -96,6 +98,23 @@ locals {
       threshold  = var.limits.errors
       dimensions = { operation = "change_apply" }
     }
+    model-errors = {
+      about      = "Calls to the model fail or are cut off"
+      namespace  = var.metrics_namespace
+      metric     = "errors"
+      statistic  = "Sum"
+      threshold  = var.limits.errors
+      dimensions = { operation = "model.call_notes" }
+    }
+    model-cost = {
+      about      = "The model cost more than ${var.limits.model_cost} dollars in a day"
+      namespace  = var.metrics_namespace
+      metric     = "cost_usd"
+      statistic  = "Sum"
+      threshold  = var.limits.model_cost
+      period     = 86400
+      dimensions = { operation = "model.call_notes" }
+    }
     # The stream forgets after 24 hours, so this one cannot wait until tomorrow.
     audit-behind = {
       about      = "The audit archive is falling behind"
@@ -122,11 +141,44 @@ resource "aws_cloudwatch_metric_alarm" "this" {
   threshold           = each.value.threshold
   dimensions          = each.value.dimensions
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  period              = 300
+  period              = try(each.value.period, 300)
   evaluation_periods  = 1
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
   ok_actions          = [aws_sns_topic.alarms.arn]
+}
+
+# People saying no is the best sign that proposals got worse. Under five decisions says nothing.
+resource "aws_cloudwatch_metric_alarm" "rejected" {
+  alarm_name          = "${var.name}-proposals-rejected"
+  alarm_description   = "People reject ${var.limits.rejected}% or more of the proposed changes"
+  threshold           = var.limits.rejected
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+
+  metric_query {
+    id          = "share"
+    label       = "Rejected"
+    expression  = "IF(FILL(no,0)+FILL(yes,0)>=5, 100*FILL(no,0)/(FILL(no,0)+FILL(yes,0)), 0)"
+    return_data = true
+  }
+
+  dynamic "metric_query" {
+    for_each = { yes = "approved", no = "rejected" }
+    content {
+      id = metric_query.key
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = metric_query.value
+        dimensions  = { operation = "approval_decision" }
+        stat        = "Sum"
+        period      = 86400
+      }
+    }
+  }
 }
 
 resource "aws_cloudwatch_dashboard" "this" {
@@ -139,7 +191,7 @@ resource "aws_cloudwatch_dashboard" "this" {
         height = 3
         properties = {
           title  = "Alarms"
-          alarms = [for alarm in aws_cloudwatch_metric_alarm.this : alarm.arn]
+          alarms = concat(values(aws_cloudwatch_metric_alarm.this)[*].arn, [aws_cloudwatch_metric_alarm.rejected.arn])
         }
       })],
       [
@@ -154,6 +206,21 @@ resource "aws_cloudwatch_dashboard" "this" {
               region  = var.region
               period  = 300
               metrics = [[{ expression = "SEARCH('{${var.metrics_namespace},operation} MetricName=\"${metric[0]}\"', '${metric[1]}', 300)" }]]
+            }
+        })
+      ],
+      [
+        for title, metric in {
+          "Model cost per day, dollars"         = "cost_usd"
+          "Rejected per day, by prompt version" = "rejected"
+          "Approved per day, by prompt version" = "approved"
+          "Tokens written per day"              = "output_tokens"
+          } : merge(local.wide, {
+            properties = {
+              title   = title
+              region  = var.region
+              period  = 86400
+              metrics = [[{ expression = "SEARCH('{${var.metrics_namespace},operation,prompt} MetricName=\"${metric}\"', 'Sum', 86400)" }]]
             }
         })
       ],

@@ -1,5 +1,5 @@
 # Every function: what it runs, what it is told and what it may touch.
-# `can` lists actions per resource. Nothing else is allowed, and the boundary caps all of it.
+# `can` lists actions per resource, `only_if` adds conditions. Nothing else is allowed, and the boundary caps all of it.
 
 locals {
   workflow_name = "${local.name}-change-approvals"
@@ -23,6 +23,10 @@ locals {
         MCP_ISSUER           = module.identity.issuer
         MCP_SCOPE            = module.identity.read_scope
         MCP_ALLOWED_CLIENTS  = join(",", local.assistant_clients)
+        MODEL_ID             = var.model.id
+        MODEL_INPUT_PRICE    = var.model.input_price
+        MODEL_OUTPUT_PRICE   = var.model.output_price
+        MODEL_EFFORT         = var.model.effort
       })
       can = {
         ReadSettings = local.read_settings
@@ -33,6 +37,16 @@ locals {
         FollowApprovals = {
           actions   = ["states:DescribeExecution"]
           resources = ["${replace(local.workflow_arn, ":stateMachine:", ":execution:")}:*"]
+        }
+        CallTheModel = {
+          actions   = ["bedrock:InvokeModel"]
+          resources = [local.model.profile_arn]
+        }
+        # The profile sends the call to a region. Calling the model around it is not allowed.
+        CallTheModelThroughItsProfile = {
+          actions   = ["bedrock:InvokeModel"]
+          resources = local.model.foundation_arns
+          only_if   = { "bedrock:InferenceProfileArn" = local.model.profile_arn }
         }
       }
     }
@@ -184,6 +198,14 @@ data "aws_iam_policy_document" "function" {
       sid       = statement.key
       actions   = statement.value.actions
       resources = statement.value.resources
+      dynamic "condition" {
+        for_each = try(statement.value.only_if, {})
+        content {
+          test     = "StringEquals"
+          variable = condition.key
+          values   = [condition.value]
+        }
+      }
     }
   }
 

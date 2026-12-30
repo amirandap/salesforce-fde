@@ -10,3 +10,5 @@ clients = {
     callback_urls = ["http://localhost:3334/oauth/callback"]
   }
 }
+
+release_traffic = "CodeDeployDefault.LambdaAllAtOnce"

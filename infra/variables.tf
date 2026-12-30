@@ -291,8 +291,20 @@ variable "alarms" {
     errors              = optional(number, 1)
     slow_percent        = optional(number, 80)
     archive_lag_minutes = optional(number, 60)
+    model_cost_per_day  = optional(number, 5)
+    rejected_percent    = optional(number, 50)
   })
   default = {}
+
+  validation {
+    condition     = var.alarms.model_cost_per_day > 0
+    error_message = "alarms.model_cost_per_day must be more than 0 dollars."
+  }
+
+  validation {
+    condition     = var.alarms.rejected_percent >= 1 && var.alarms.rejected_percent <= 100
+    error_message = "alarms.rejected_percent must be between 1 and 100."
+  }
 
   validation {
     condition     = var.alarms.slow_percent >= 10 && var.alarms.slow_percent <= 95
@@ -303,4 +315,78 @@ variable "alarms" {
     condition     = var.alarms.archive_lag_minutes >= 5 && var.alarms.archive_lag_minutes <= 720
     error_message = "alarms.archive_lag_minutes must be between 5 and 720. The stream only keeps a day."
   }
+}
+
+variable "model" {
+  description = "Bedrock model that reads call notes. Prices are dollars per million tokens, for the cost metric."
+  type = object({
+    id           = optional(string, "us.anthropic.claude-opus-5-5")
+    input_price  = optional(number, 4.4)
+    output_price = optional(number, 22)
+    effort       = optional(string, "low")
+  })
+  default = {}
+
+  validation {
+    condition     = can(regex("^(global|us|eu|apac|jp|au)\\.[a-z0-9]+\\.[a-z0-9.:-]+$", var.model.id))
+    error_message = "model.id must be an inference profile, like us.anthropic.claude-opus-5-5."
+  }
+
+  validation {
+    condition     = var.model.input_price > 0 && var.model.output_price > 0
+    error_message = "Without prices the cost alarm would never ring."
+  }
+
+  validation {
+    condition     = contains(["low", "medium", "high"], var.model.effort)
+    error_message = "model.effort must be low, medium or high. More does not fit in the time an assistant waits."
+  }
+}
+
+variable "release_traffic" {
+  description = "How a new version takes over from the old one, as a CodeDeploy configuration."
+  type        = string
+  default     = "CodeDeployDefault.LambdaCanary10Percent5Minutes"
+
+  validation {
+    condition = contains([
+      "CodeDeployDefault.LambdaAllAtOnce",
+      "CodeDeployDefault.LambdaCanary10Percent5Minutes",
+      "CodeDeployDefault.LambdaCanary10Percent10Minutes",
+      "CodeDeployDefault.LambdaCanary10Percent15Minutes",
+      "CodeDeployDefault.LambdaCanary10Percent30Minutes",
+      "CodeDeployDefault.LambdaLinear10PercentEvery1Minute",
+      "CodeDeployDefault.LambdaLinear10PercentEvery2Minutes",
+      "CodeDeployDefault.LambdaLinear10PercentEvery3Minutes",
+      "CodeDeployDefault.LambdaLinear10PercentEvery10Minutes",
+    ], var.release_traffic)
+    error_message = "release_traffic must be a CodeDeploy configuration for Lambda."
+  }
+
+  validation {
+    condition     = var.environment != "prod" || var.release_traffic != "CodeDeployDefault.LambdaAllAtOnce"
+    error_message = "prod moves traffic in steps, so a bad version can go back."
+  }
+}
+
+variable "athena_scan_limit_gb" {
+  description = "Athena stops a query over the eval history that would read more than this."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.athena_scan_limit_gb >= 1 && floor(var.athena_scan_limit_gb) == var.athena_scan_limit_gb
+    error_message = "athena_scan_limit_gb must be a whole number, 1 or more."
+  }
+}
+
+variable "github" {
+  description = "Repository whose release runs the evals. Leave it out to run them only by hand."
+  type = object({
+    owner         = string
+    owner_id      = string
+    repository    = string
+    repository_id = string
+  })
+  default = null
 }
