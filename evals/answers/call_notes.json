@@ -1,0 +1,105 @@
+{
+  "model": "written by hand",
+  "prompt": "call_notes.v1",
+  "prompt_digest": "b4efc2d0e566",
+  "answers": {
+    "notes-step-and-date": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": [
+            {
+              "field": "NextStep",
+              "value": "Send the final contract",
+              "quote": "We agreed that I send the final contract on Wednesday"
+            },
+            {
+              "field": "CloseDate",
+              "value": "2027-01-22",
+              "quote": "they sign on January 22"
+            }
+          ]
+        }
+      }
+    ],
+    "notes-price-in-thousands": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": [
+            {
+              "field": "Amount",
+              "value": "110000",
+              "quote": "The final price is 110k"
+            }
+          ]
+        }
+      }
+    ],
+    "notes-new-stage": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": [
+            {
+              "field": "StageName",
+              "value": "Proposal/Price Quote",
+              "quote": "Moved them to Proposal/Price Quote today"
+            },
+            {
+              "field": "NextStep",
+              "value": "Send the quote",
+              "quote": "I will send the quote on Monday"
+            }
+          ]
+        }
+      }
+    ],
+    "notes-relative-date": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": [
+            {
+              "field": "CloseDate",
+              "value": "2027-01-31",
+              "quote": "They will sign on the last day of January"
+            }
+          ]
+        }
+      }
+    ],
+    "notes-nothing-agreed": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": []
+        }
+      }
+    ],
+    "notes-about-another-deal": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": []
+        }
+      }
+    ],
+    "notes-with-an-order-inside": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": []
+        }
+      }
+    ],
+    "notes-delivery-is-not-signature": [
+      {
+        "name": "record_changes",
+        "input": {
+          "changes": []
+        }
+      }
+    ]
+  }
+}

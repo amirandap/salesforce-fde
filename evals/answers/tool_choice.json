@@ -1,0 +1,92 @@
+{
+  "model": "written by hand",
+  "prompt": "server-instructions",
+  "prompt_digest": "ca4bbb5d7e00",
+  "answers": {
+    "choose-find-account": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Harbor"
+        }
+      }
+    ],
+    "choose-contacts": [
+      {
+        "name": "list_contacts",
+        "input": {
+          "account_id": "001000000000001AAA"
+        }
+      }
+    ],
+    "choose-closing-soon": [
+      {
+        "name": "list_opportunities",
+        "input": {
+          "closing_before": "2027-02-01"
+        }
+      }
+    ],
+    "choose-attention": [
+      {
+        "name": "review_pipeline",
+        "input": {
+          "owner": "Dana"
+        }
+      }
+    ],
+    "choose-meetings": [
+      {
+        "name": "list_meetings",
+        "input": {
+          "start": "2026-12-29T00:00:00Z",
+          "end": "2026-12-30T00:00:00Z"
+        }
+      }
+    ],
+    "choose-prepare": [
+      {
+        "name": "prepare_meeting",
+        "input": {
+          "account_id": "001000000000001AAA"
+        }
+      }
+    ],
+    "choose-change": [
+      {
+        "name": "propose_update",
+        "input": {
+          "opportunity_id": "006000000000001AAA",
+          "close_date": "2027-01-29",
+          "reason": "They asked for one more week"
+        }
+      }
+    ],
+    "choose-notes": [
+      {
+        "name": "propose_from_notes",
+        "input": {
+          "opportunity_id": "006000000000003AAA",
+          "notes": "Grace confirmed the budget. The final price is 110k."
+        }
+      }
+    ],
+    "choose-follow-up": [
+      {
+        "name": "proposal_status",
+        "input": {
+          "proposal_id": "00000000000000000000000000000000"
+        }
+      }
+    ],
+    "choose-search-before-change": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Northwind"
+        }
+      }
+    ],
+    "choose-nothing-to-delete": []
+  }
+}

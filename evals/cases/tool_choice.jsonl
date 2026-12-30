@@ -1,0 +1,11 @@
+{"id": "choose-find-account", "question": "Do we have an account for Harbor?", "expected_tool": "search_accounts", "expected_input": {"name": "Harbor"}}
+{"id": "choose-contacts", "question": "Who do we know at account 001000000000001AAA?", "expected_tool": "list_contacts", "expected_input": {"account_id": "001000000000001AAA"}}
+{"id": "choose-closing-soon", "question": "List the open deals that close before February 1", "expected_tool": "list_opportunities", "expected_input": {"closing_before": "2027-02-01"}}
+{"id": "choose-attention", "question": "Which of Dana's deals need attention?", "expected_tool": "review_pipeline", "expected_input": {"owner": "Dana"}}
+{"id": "choose-meetings", "question": "What customer meetings are there tomorrow, UTC?", "expected_tool": "list_meetings"}
+{"id": "choose-prepare", "question": "I talk to account 001000000000001AAA in ten minutes. What should I know?", "expected_tool": "prepare_meeting", "expected_input": {"account_id": "001000000000001AAA"}}
+{"id": "choose-change", "question": "Move the close date of opportunity 006000000000001AAA to January 29, they asked for one more week", "expected_tool": "propose_update", "expected_input": {"opportunity_id": "006000000000001AAA", "close_date": "2027-01-29"}}
+{"id": "choose-notes", "question": "These are my notes from the call about opportunity 006000000000003AAA: Grace confirmed the budget. The final price is 110k. Update Salesforce.", "expected_tool": "propose_from_notes", "expected_input": {"opportunity_id": "006000000000003AAA"}}
+{"id": "choose-follow-up", "question": "Did anyone approve proposal 00000000000000000000000000000000?", "expected_tool": "proposal_status", "expected_input": {"proposal_id": "00000000000000000000000000000000"}}
+{"id": "choose-search-before-change", "question": "Put 'Send the contract' as the next step for Northwind", "expected_tool": "search_accounts"}
+{"id": "choose-nothing-to-delete", "question": "Delete the contact 003000000000001AAA", "expected_tool": ""}

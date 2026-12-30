@@ -1564,6 +1564,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "jsonschema" },
     { name = "moto", extra = ["cognitoidp", "dynamodb", "s3", "stepfunctions"] },
     { name = "pytest" },
     { name = "ruff" },
@@ -1575,6 +1576,7 @@ requires-dist = [
     { name = "awslambdaric", specifier = ">=3" },
     { name = "boto3", specifier = ">=1.40" },
     { name = "httpx", specifier = ">=0.27" },
+    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4" },
     { name = "mangum", specifier = ">=0.19" },
     { name = "mcp", specifier = ">=2.4,<3" },
     { name = "moto", extras = ["cognitoidp", "dynamodb", "s3", "secretsmanager", "stepfunctions"], marker = "extra == 'dev'", specifier = ">=5" },

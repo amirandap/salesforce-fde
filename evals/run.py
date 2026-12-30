@@ -1,25 +1,38 @@
 """Run the cases against the sample org and report which ones pass.
 
     python -m evals.run [--case ID] [--output results.jsonl]
+    python -m evals.run --live [--save-answers] [--bucket NAME --commit SHA]
 
-Each case holds a question, the tool call that answers it and what must come back.
-The calls go through the MCP server, the same way a client makes them.
+Most cases hold a question, the tool call that answers it and what must come back. The calls go
+through the MCP server, the same way a client makes them. The cases in tool_choice hold only the
+question, and a model has to pick the tool.
+
+Without --live the model is a file with recorded answers. With it, the cases call Bedrock and
+the run is compared with the last release.
 """
 
 import argparse
 import asyncio
 import json
+import os
 import time
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import boto3
+from jsonschema import ValidationError, validate
 from mcp import Client
+from mcp.server import MCPServer
 
-from salesforce_fde import crm
+from salesforce_fde import call_notes, crm, telemetry
+from salesforce_fde.llm import Bedrock, ModelError
+from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
 
+from . import history
+from .models import Live, Recorded
 from .sample_org import SampleOrg
 
 CASES = Path(__file__).parent / "cases"
@@ -55,7 +68,7 @@ async def run_case(client: Client, case: dict) -> dict:
     if "expected_error" in case:
         passed = error is not None and case["expected_error"] in error
     else:
-        passed = error is None and all(returned[name] == expected[name] for name in expected)
+        passed = error is None and all(_same(returned[name], expected[name]) for name in expected)
     return {
         "suite": case["suite"],
         "case": case["id"],
@@ -63,8 +76,58 @@ async def run_case(client: Client, case: dict) -> dict:
         "expected": expected or case.get("expected_error"),
         "returned": returned,
         "error": error,
-        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        "duration_ms": _since(started),
     }
+
+
+async def run_choice(server: MCPServer, client: Client, model: Recorded | Live, case: dict) -> dict:
+    """Which tool does a model call first, given what the server says about itself?"""
+    started = time.perf_counter()
+    prompt = Prompt("server-instructions", server.instructions)
+    listed = {tool.name: tool for tool in (await client.list_tools()).tools}
+    tools = [
+        {"name": t.name, "description": t.description, "inputSchema": {"json": t.input_schema}}
+        for t in listed.values()
+    ]
+    error, returned = None, {"tool": "", "input": {}}
+    try:
+        text = f"Today is {TODAY:%A, %Y-%m-%d}.\n\n{case['question']}"
+        if calls := model.ask("tool_choice", prompt, text, tools):
+            returned = {"tool": calls[0].name, "input": calls[0].input}
+            if calls[0].name not in listed:
+                raise ModelError(f"There is no tool called {calls[0].name}")
+            validate(calls[0].input, listed[calls[0].name].input_schema)
+    except (LookupError, ModelError) as problem:
+        error = str(problem)
+    except ValidationError as problem:
+        error = problem.message
+    expected = {"tool": case["expected_tool"], "input": case.get("expected_input", {})}
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "passed": error is None
+        and returned["tool"] == expected["tool"]
+        and all(returned["input"].get(k) == value for k, value in expected["input"].items()),
+        "expected": expected,
+        "returned": returned,
+        "error": error,
+        "duration_ms": _since(started),
+    }
+
+
+def _same(returned: object, expected: object) -> bool:
+    """A free text field is right when it contains the words of the case."""
+    if isinstance(expected, dict) and "contains" in expected:
+        return all(word in str(returned).lower() for word in expected["contains"])
+    if isinstance(expected, dict) and isinstance(returned, dict):
+        return returned.keys() == expected.keys() and all(
+            _same(returned[key], value) for key, value in expected.items()
+        )
+    return returned == expected
+
+
+def _since(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)
 
 
 def _summary(content: dict) -> dict:
@@ -89,24 +152,68 @@ class NobodyDecided:
         return "in progress"
 
 
-async def run(cases: Iterable[dict]) -> list[dict]:
-    org = SampleOrg()
-    with patch.object(crm, "date", _FixedDate):
-        async with Client(build_server(lambda: org, workflow=NobodyDecided())) as client:
-            return [await run_case(client, case) for case in cases]
+async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> list[dict]:
+    org, model, results = SampleOrg(), model or Recorded(), []
+    records: list[dict] = []
+    server = build_server(lambda: org, workflow=NobodyDecided(), model=model)
+    with (
+        patch.object(crm, "date", _FixedDate),
+        patch.object(call_notes, "date", _FixedDate),
+        patch.object(telemetry, "_write", records.append),
+    ):
+        async with Client(server) as client:
+            for case in cases:
+                records.clear()
+                model.case = case["id"]
+                if "expected_tool" in case:
+                    result = await run_choice(server, client, model, case)
+                else:
+                    result = await run_case(client, case)
+                results.append(result | _model_run(records))
+    return results
+
+
+def _model_run(records: list[dict]) -> dict:
+    """What the case spent on a model, when it called one for real."""
+    kept = ("model", "prompt", "input_tokens", "output_tokens", "cost_usd")
+    for record in records:
+        if record["operation"].startswith("model."):
+            return {name: record[name] for name in kept if name in record}
+    return {}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the evals against the sample org")
     parser.add_argument("--case", help="run a single case by id")
     parser.add_argument("--output", type=Path, help="write one JSON line per case")
+    live = parser.add_argument_group("with a real model, needs AWS credentials and MODEL_ID")
+    live.add_argument("--live", action="store_true", help="call Bedrock")
+    live.add_argument("--save-answers", action="store_true", help="replace the recorded answers")
+    live.add_argument("--bucket", help="add the results to the history and compare with the last")
+    live.add_argument("--commit", help="what is being tested, needed with --bucket")
+    live.add_argument("--minimum", type=float, default=0.85, help="lowest share that must pass")
+    live.add_argument("--tolerance", type=float, default=0.1, help="how far below the last release")
+    live.add_argument("--accept", metavar="KEY", help="make a saved run the baseline, and stop")
     options = parser.parse_args(argv)
+    if (options.save_answers or options.bucket) and not (options.live or options.accept):
+        parser.error("--save-answers and --bucket need --live")
+    if options.save_answers and options.case:
+        parser.error("--save-answers replaces the whole file, run every case")
+    if (options.bucket or options.accept) and not (
+        options.bucket and (options.commit or options.accept)
+    ):
+        parser.error("--bucket needs --commit, and --accept needs --bucket")
+    past = history.History(options.bucket, boto3.client("s3")) if options.bucket else None
+    if options.accept:
+        past.accept(options.accept)
+        return 0
 
     cases = [c for c in load_cases() if options.case in (None, c["id"])]
     if not cases:
         parser.error(f"no case called {options.case}")
     ran_at = datetime.now(UTC).isoformat(timespec="seconds")
-    results = asyncio.run(run(cases))
+    model = Live(Bedrock.from_env(os.environ, seconds=120)) if options.live else Recorded()
+    results = [{"ran_at": ran_at, **result} for result in asyncio.run(run(cases, model))]
 
     for result in results:
         print(f"{'pass' if result['passed'] else 'FAIL'}  {result['suite']}/{result['case']}")
@@ -117,9 +224,34 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{passed} of {len(results)} passed")
 
     if options.output:
-        lines = [json.dumps({"ran_at": ran_at, **result}) for result in results]
-        options.output.write_text("\n".join(lines) + "\n")
-    return 0 if passed == len(results) else 1
+        options.output.write_text("\n".join(json.dumps(result) for result in results) + "\n")
+    if options.save_answers:
+        model.save()
+    if not options.live:
+        return 0 if passed == len(results) else 1
+
+    print(f"cost: ${sum(result.get('cost_usd', 0) for result in results):.4f}")
+    before = {}
+    if past:
+        before = past.baseline()
+        key = past.add(results, options.commit)
+        print(f"saved: {key}")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a") as file:
+                file.write(f"results={key}\n")
+    # A model can miss a case now and then. The tools cannot.
+    asked = {result["suite"] for result in results} & {"call_notes", "tool_choice"}
+    now = history.rates(results)
+    problems = history.judge(
+        {suite: now[suite] for suite in asked},
+        {suite: rate for suite, rate in before.items() if suite in asked},
+        options.minimum,
+        options.tolerance,
+    )
+    problems += [f"{suite} has failures" for suite in now.keys() - asked if now[suite] < 1]
+    for problem in problems:
+        print(f"not good enough: {problem}")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

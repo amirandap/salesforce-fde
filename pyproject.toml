@@ -26,7 +26,7 @@ dependencies = [
 salesforce-fde = "salesforce_fde.cli:main"
 
 [project.optional-dependencies]
-dev = ["moto[cognitoidp,dynamodb,s3,secretsmanager,stepfunctions]>=5", "pytest>=8", "ruff>=0.6"]
+dev = ["jsonschema>=4", "moto[cognitoidp,dynamodb,s3,secretsmanager,stepfunctions]>=5", "pytest>=8", "ruff>=0.6"]
 
 [tool.ruff]
 line-length = 100
