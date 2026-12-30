@@ -1,0 +1,154 @@
+# Started by hand. Each environment needs two GitHub environments, <name>-check and <name>, both
+# with the secrets AWS_ACCOUNT_ID and SALESFORCE_DOMAIN. They are not passwords, but the logs of a
+# public repository are public. Reviewers go on <name>, which is the only one that can change AWS.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+
+env:
+  AWS_REGION: us-east-1
+  NAME: salesforce-fde
+  STACK: salesforce-fde-${{ inputs.environment }}
+  TF_VAR_image_tag: ${{ github.sha }}
+  TF_VAR_github: >-
+    {owner="${{ github.repository_owner }}", owner_id="${{ github.repository_owner_id }}",
+    repository="${{ github.event.repository.name }}", repository_id="${{ github.repository_id }}"}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.environment }}-check
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      model: ${{ steps.plan.outputs.model }}
+    env:
+      TF_VAR_aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_VAR_salesforce: '{domain="${{ secrets.SALESFORCE_DOMAIN }}"}'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.NAME }}-github-${{ inputs.environment }}-plan
+          aws-region: ${{ env.AWS_REGION }}
+      - id: plan
+        run: scripts/plan.sh "${{ inputs.environment }}" -lock=false
+
+  evals:
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment: ${{ inputs.environment }}-check
+    outputs:
+      results: ${{ steps.evals.outputs.results }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.STACK }}-evals
+          aws-region: ${{ env.AWS_REGION }}
+      - id: evals
+        env:
+          MODEL_ID: ${{ fromJSON(needs.plan.outputs.model).id }}
+          MODEL_INPUT_PRICE: ${{ fromJSON(needs.plan.outputs.model).input_price }}
+          MODEL_OUTPUT_PRICE: ${{ fromJSON(needs.plan.outputs.model).output_price }}
+          MODEL_EFFORT: ${{ fromJSON(needs.plan.outputs.model).effort }}
+        run: >-
+          python -m evals.run --live --commit "$GITHUB_SHA"
+          --bucket "$STACK-evals-${{ secrets.AWS_ACCOUNT_ID }}"
+
+  release:
+    needs: [plan, evals]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment: ${{ inputs.environment }}
+    env:
+      TF_VAR_aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_VAR_salesforce: '{domain="${{ secrets.SALESFORCE_DOMAIN }}"}'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.NAME }}-github-${{ inputs.environment }}-apply
+          aws-region: ${{ env.AWS_REGION }}
+      - id: plan
+        run: scripts/plan.sh "${{ inputs.environment }}"
+      - name: Stop if this is not what was reviewed
+        env:
+          REVIEWED: ${{ needs.plan.outputs.changes }}
+          NOW: ${{ steps.plan.outputs.changes }}
+        run: test "$REVIEWED" = "$NOW"
+      - name: Push the image, unless an earlier try did
+        run: |
+          registry="$TF_VAR_aws_account_id.dkr.ecr.$AWS_REGION.amazonaws.com"
+          if ! aws ecr describe-images --repository-name "$STACK" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            docker build --platform linux/amd64 --provenance=false -t "$registry/$STACK:$GITHUB_SHA" .
+            docker push "$registry/$STACK:$GITHUB_SHA"
+          fi
+      - run: terraform -chdir=infra apply -input=false release.tfplan
+      - run: pip install boto3
+      - name: Move the traffic
+        run: python scripts/release.py "$STACK"
+
+  accept:
+    needs: [evals, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment: ${{ inputs.environment }}-check
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ env.STACK }}-evals
+          aws-region: ${{ env.AWS_REGION }}
+      - name: The next release has to do as well as this one
+        env:
+          RESULTS: ${{ needs.evals.outputs.results }}
+        run: >-
+          python -m evals.run --accept "$RESULTS"
+          --bucket "$STACK-evals-${{ secrets.AWS_ACCOUNT_ID }}"

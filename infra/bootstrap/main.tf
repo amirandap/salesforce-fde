@@ -1,4 +1,5 @@
-# Creates the bucket that holds the state of everything else. Run once per AWS account.
+# Creates what has to exist before anything else: the bucket with the state and, in github.tf, the
+# roles that GitHub Actions deploys with. Run by hand, once per AWS account.
 
 terraform {
   required_version = ">= 1.11"

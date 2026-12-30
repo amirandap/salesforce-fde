@@ -51,6 +51,7 @@ jobs:
             terraform -chdir=$dir init -backend=false -input=false
             terraform -chdir=$dir validate
           done
+      - run: terraform -chdir=bootstrap test
       - run: terraform test
       - name: Test the values of every environment
         run: |
