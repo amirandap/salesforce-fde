@@ -75,6 +75,34 @@ data "aws_iam_policy_document" "this" {
   }
 
   statement {
+    sid       = "KeepRuns"
+    actions   = ["firehose:PutRecord", "firehose:PutRecordBatch"]
+    resources = ["arn:aws:firehose:${local.here}:deliverystream/${var.name}-*"]
+  }
+
+  statement {
+    sid = "DeliverRuns"
+    actions = [
+      "s3:AbortMultipartUpload",
+      "s3:GetBucketLocation",
+      "s3:ListBucketMultipartUploads",
+    ]
+    resources = [
+      "arn:aws:s3:::${var.name}-evals-${var.account_id}",
+      "arn:aws:s3:::${var.name}-evals-${var.account_id}/runs*",
+    ]
+  }
+
+  statement {
+    sid     = "AuditTheModel"
+    actions = ["s3:GetObject", "s3:ListBucket"]
+    resources = [
+      "arn:aws:s3:::${var.name}-model-log-${var.account_id}",
+      "arn:aws:s3:::${var.name}-model-log-${var.account_id}/*",
+    ]
+  }
+
+  statement {
     sid       = "CallTheModel"
     actions   = ["bedrock:InvokeModel"]
     resources = var.model_arns

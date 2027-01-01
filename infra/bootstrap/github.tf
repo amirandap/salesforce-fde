@@ -51,12 +51,14 @@ locals {
     for environment in local.release : environment => [
       for arn in [
         "arn:aws:athena:${local.here}:workgroup/NAME-*",
+        "arn:aws:budgets::${var.aws_account_id}:budget/NAME-*",
         "arn:aws:cloudwatch::${var.aws_account_id}:dashboard/NAME",
         "arn:aws:cloudwatch:${local.here}:alarm:NAME-*",
         "arn:aws:codedeploy:${local.here}:application:NAME",
         "arn:aws:codedeploy:${local.here}:deploymentgroup:NAME/*",
         "arn:aws:dynamodb:${local.here}:table/NAME-*",
         "arn:aws:ecr:${local.here}:repository/NAME",
+        "arn:aws:firehose:${local.here}:deliverystream/NAME-*",
         "arn:aws:glue:${local.here}:catalog",
         "arn:aws:glue:${local.here}:database/${replace("${var.name_prefix}-${environment}", "-", "_")}_*",
         "arn:aws:glue:${local.here}:table/${replace("${var.name_prefix}-${environment}", "-", "_")}_*/*",
@@ -155,6 +157,9 @@ data "aws_iam_policy_document" "look" {
       "athena:GetNamedQuery",
       "athena:GetWorkGroup",
       "athena:ListTagsForResource",
+      "bedrock:GetModelInvocationLoggingConfiguration",
+      "budgets:ListTagsForResource",
+      "budgets:ViewBudget",
       "cloudwatch:DescribeAlarms",
       "cloudwatch:GetDashboard",
       "cloudwatch:ListTagsForResource",
@@ -175,6 +180,8 @@ data "aws_iam_policy_document" "look" {
       "ecr:GetLifecyclePolicy",
       "ecr:GetRepositoryPolicy",
       "ecr:ListTagsForResource",
+      "firehose:DescribeDeliveryStream",
+      "firehose:ListTagsForDeliveryStream",
       "glue:GetDatabase",
       "glue:GetTable",
       "glue:GetTags",
@@ -200,6 +207,7 @@ data "aws_iam_policy_document" "look" {
       "lambda:ListTags",
       "lambda:ListVersionsByFunction",
       "logs:DescribeLogGroups",
+      "logs:DescribeSubscriptionFilters",
       "logs:ListTagsForResource",
       "s3:GetAccelerateConfiguration",
       "s3:GetBucketAcl",
@@ -268,10 +276,12 @@ data "aws_iam_policy_document" "change" {
     sid = "ManageWhatHasItsName"
     actions = [
       "athena:*",
+      "budgets:*",
       "cloudwatch:*",
       "codedeploy:*",
       "dynamodb:*",
       "ecr:*",
+      "firehose:*",
       "glue:*",
       "lambda:*",
       "logs:*",
@@ -417,6 +427,8 @@ data "aws_iam_policy_document" "change" {
   statement {
     sid = "NoResourceToName"
     actions = [
+      "bedrock:DeleteModelInvocationLoggingConfiguration",
+      "bedrock:PutModelInvocationLoggingConfiguration",
       "codedeploy:GetDeploymentConfig",
       "ecr:GetAuthorizationToken",
       "lambda:TagResource",
@@ -483,7 +495,9 @@ data "aws_iam_policy_document" "change" {
       variable = "iam:PassedToService"
       values = [
         "codedeploy.amazonaws.com",
+        "firehose.amazonaws.com",
         "lambda.amazonaws.com",
+        "logs.amazonaws.com",
         "scheduler.amazonaws.com",
         "states.amazonaws.com",
       ]

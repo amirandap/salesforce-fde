@@ -11,6 +11,11 @@ variable "scan_limit_gb" {
   type        = number
 }
 
+variable "runs_days" {
+  description = "Days that the history of runs, which shares this bucket, is kept."
+  type        = number
+}
+
 variable "runner" {
   description = "GitHub job that runs the evals, as the subject of its token. Null leaves it out."
   type        = string
@@ -89,6 +94,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     }
     expiration {
       days = 7
+    }
+  }
+
+  dynamic "rule" {
+    for_each = ["runs/", "runs-failed/"]
+    content {
+      id     = "forget-${trimsuffix(rule.value, "/")}"
+      status = "Enabled"
+      filter {
+        prefix = rule.value
+      }
+      expiration {
+        days = var.runs_days
+      }
     }
   }
 
@@ -312,6 +331,10 @@ resource "aws_iam_role_policy" "runner" {
 
 output "bucket" {
   value = aws_s3_bucket.this.bucket
+}
+
+output "database" {
+  value = aws_glue_catalog_database.this.name
 }
 
 output "workgroup" {

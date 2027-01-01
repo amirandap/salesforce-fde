@@ -55,6 +55,11 @@ output "evals" {
   value       = { bucket = module.evals.bucket, workgroup = module.evals.workgroup }
 }
 
+output "model_log" {
+  description = "Bucket with what the model reads and writes, and the role that can open it."
+  value       = one([for log in module.model_log : { bucket = log.bucket, auditor_role = log.auditor_role }])
+}
+
 output "model" {
   description = "Model that reads call notes, for the release to test before anything changes."
   value       = var.model

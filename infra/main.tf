@@ -235,6 +235,8 @@ module "monitoring" {
   state_machine_arn = module.approval_flow.arn
   failed_jobs_queue = "${local.name}-jobs-failed.fifo"
   archive_function  = module.functions["archive"].function_name
+  monthly_budget    = var.alarms.monthly_budget
+  model_operations  = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note"]
 
   functions = {
     for name, function in local.functions : name => {
@@ -278,6 +280,7 @@ module "evals" {
   kms_key_arn          = module.encryption.key_arn
   permissions_boundary = module.boundary.arn
   scan_limit_gb        = var.athena_scan_limit_gb
+  runs_days            = var.run_history_days
   model                = local.model
 
   # The IDs stay the same if the repository or its owner changes name, or someone takes the old one.
@@ -285,4 +288,29 @@ module "evals" {
     "repo:${var.github.owner}@${var.github.owner_id}/${var.github.repository}@${var.github.repository_id}",
     ":environment:${var.environment}-check",
   ])
+}
+
+module "runs" {
+  source = "./modules/runs"
+
+  name                 = local.name
+  region               = var.region
+  account_id           = var.aws_account_id
+  kms_key_arn          = module.encryption.key_arn
+  permissions_boundary = module.boundary.arn
+  history              = { bucket = module.evals.bucket, database = module.evals.database, workgroup = module.evals.workgroup }
+  log_groups           = { for name, function in module.functions : name => function.log_group }
+}
+
+module "model_log" {
+  source = "./modules/model_log"
+  count  = var.model_log == null ? 0 : 1
+
+  name                 = local.name
+  region               = var.region
+  account_id           = var.aws_account_id
+  kms_key_arn          = module.encryption.key_arn
+  permissions_boundary = module.boundary.arn
+  days                 = var.model_log.days
+  auditors             = var.model_log.auditors
 }

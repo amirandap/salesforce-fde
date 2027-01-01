@@ -7,6 +7,16 @@ variable "state_machine_arn" { type = string }
 variable "failed_jobs_queue" { type = string }
 variable "archive_function" { type = string }
 
+variable "model_operations" {
+  description = "Operations that call the model, one for each prompt."
+  type        = set(string)
+}
+
+variable "monthly_budget" {
+  description = "Dollars a month for the whole account. Null for no alert."
+  type        = number
+}
+
 variable "emails" {
   description = "Who hears about an alarm. Each address has to accept the subscription."
   type        = set(string)
@@ -65,7 +75,18 @@ locals {
     }
   ]...)
 
-  alarms = merge(local.per_function, {
+  per_model_operation = {
+    for operation in var.model_operations : "model-errors-${replace(operation, "_", "-")}" => {
+      about      = "Calls to the model for ${operation} fail or are cut off"
+      namespace  = var.metrics_namespace
+      metric     = "errors"
+      statistic  = "Sum"
+      threshold  = var.limits.errors
+      dimensions = { operation = "model.${operation}" }
+    }
+  }
+
+  alarms = merge(local.per_function, local.per_model_operation, {
     api-errors = {
       about      = "The API answered with server errors"
       namespace  = "AWS/ApiGateway"
@@ -98,23 +119,6 @@ locals {
       threshold  = var.limits.errors
       dimensions = { operation = "change_apply" }
     }
-    model-errors = {
-      about      = "Calls to the model fail or are cut off"
-      namespace  = var.metrics_namespace
-      metric     = "errors"
-      statistic  = "Sum"
-      threshold  = var.limits.errors
-      dimensions = { operation = "model.call_notes" }
-    }
-    model-cost = {
-      about      = "The model cost more than ${var.limits.model_cost} dollars in a day"
-      namespace  = var.metrics_namespace
-      metric     = "cost_usd"
-      statistic  = "Sum"
-      threshold  = var.limits.model_cost
-      period     = 86400
-      dimensions = { operation = "model.call_notes" }
-    }
     # The stream forgets after 24 hours, so this one cannot wait until tomorrow.
     audit-behind = {
       about      = "The audit archive is falling behind"
@@ -146,6 +150,60 @@ resource "aws_cloudwatch_metric_alarm" "this" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
   ok_actions          = [aws_sns_topic.alarms.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "model_cost" {
+  alarm_name          = "${var.name}-model-cost"
+  alarm_description   = "The model cost ${var.limits.model_cost} dollars or more in a day, all prompts together"
+  threshold           = var.limits.model_cost
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+
+  metric_query {
+    id          = "total"
+    label       = "Dollars"
+    expression  = join("+", [for operation in var.model_operations : "FILL(${operation},0)"])
+    return_data = true
+  }
+
+  dynamic "metric_query" {
+    for_each = var.model_operations
+    content {
+      id = metric_query.value
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = "cost_usd"
+        dimensions  = { operation = "model.${metric_query.value}" }
+        stat        = "Sum"
+        period      = 86400
+      }
+    }
+  }
+}
+
+# The alarm above sees only what this project spends on the model. This one sees the bill.
+resource "aws_budgets_budget" "month" {
+  count = var.monthly_budget == null ? 0 : 1
+
+  name         = "${var.name}-month"
+  budget_type  = "COST"
+  time_unit    = "MONTHLY"
+  limit_amount = tostring(var.monthly_budget)
+  limit_unit   = "USD"
+
+  dynamic "notification" {
+    for_each = { ACTUAL = 80, FORECASTED = 100 }
+    content {
+      notification_type          = notification.key
+      threshold                  = notification.value
+      threshold_type             = "PERCENTAGE"
+      comparison_operator        = "GREATER_THAN"
+      subscriber_email_addresses = var.emails
+    }
+  }
 }
 
 # People saying no is the best sign that proposals got worse. Under five decisions says nothing.
@@ -191,7 +249,7 @@ resource "aws_cloudwatch_dashboard" "this" {
         height = 3
         properties = {
           title  = "Alarms"
-          alarms = concat(values(aws_cloudwatch_metric_alarm.this)[*].arn, [aws_cloudwatch_metric_alarm.rejected.arn])
+          alarms = concat(values(aws_cloudwatch_metric_alarm.this)[*].arn, [aws_cloudwatch_metric_alarm.model_cost.arn, aws_cloudwatch_metric_alarm.rejected.arn])
         }
       })],
       [
@@ -257,4 +315,12 @@ output "topic_arn" {
 
 output "alarm_names" {
   value = keys(aws_cloudwatch_metric_alarm.this)
+}
+
+output "model_operations" {
+  value = var.model_operations
+}
+
+output "budgets" {
+  value = aws_budgets_budget.month[*].limit_amount
 }

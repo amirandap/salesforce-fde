@@ -37,6 +37,9 @@ mock_provider "aws" {
   mock_resource "aws_sns_topic" {
     defaults = { arn = "arn:aws:sns:us-east-1:111122223333:alarms" }
   }
+  mock_resource "aws_kinesis_firehose_delivery_stream" {
+    defaults = { arn = "arn:aws:firehose:us-east-1:111122223333:deliverystream/runs" }
+  }
   mock_resource "aws_sfn_state_machine" {
     defaults = { arn = "arn:aws:states:us-east-1:111122223333:stateMachine:approvals" }
   }
@@ -305,5 +308,66 @@ run "the_evals_run_from_one_repository" {
   assert {
     condition     = module.evals.runner == "repo:acme@1/crm@2:environment:dev-check"
     error_message = "Unexpected subject: ${module.evals.runner}"
+  }
+}
+
+run "every_function_leaves_its_runs_in_the_history" {
+  assert {
+    condition     = toset(module.runs.log_groups) == toset(keys(module.functions))
+    error_message = "Without history: ${join(", ", setsubtract(keys(module.functions), module.runs.log_groups))}"
+  }
+}
+
+run "nothing_keeps_the_text_of_the_model_unless_asked" {
+  assert {
+    condition     = length(module.model_log) == 0 && output.model_log == null
+    error_message = "The log of the model is on by default."
+  }
+}
+
+run "the_log_of_the_model_forgets" {
+  variables {
+    model_log = { auditors = ["arn:aws:iam::111122223333:role/security"] }
+  }
+  assert {
+    condition     = module.model_log[0].days == 7
+    error_message = "It keeps ${module.model_log[0].days} days."
+  }
+}
+
+run "prod_never_keeps_the_text_of_the_model" {
+  command = plan
+  variables {
+    environment        = "prod"
+    log_retention_days = 365
+    audit_lock         = { mode = "COMPLIANCE", days = 365 }
+    model_log          = { auditors = ["arn:aws:iam::111122223333:role/security"] }
+  }
+  expect_failures = [var.model_log]
+}
+
+run "the_log_of_the_model_needs_a_reader" {
+  command = plan
+  variables {
+    model_log = { auditors = [] }
+  }
+  expect_failures = [var.model_log]
+}
+
+run "a_budget_writes_to_someone" {
+  command = plan
+  variables {
+    alarms = { monthly_budget = 50 }
+  }
+  expect_failures = [var.alarms]
+}
+
+run "a_budget_is_created_when_asked" {
+  variables {
+    alarms = { monthly_budget = 50, emails = ["ops@example.com"] }
+  }
+  assert {
+    condition     = module.monitoring.budgets == ["50"]
+    error_message = "There is no budget."
   }
 }

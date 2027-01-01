@@ -2,10 +2,8 @@
 
 Status, nothing deployed yet:
 
-- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, call notes with Bedrock, the eval history, releases with GitHub OIDC and CodeDeploy, dashboard and alarms.
-- Design: Budgets, Firehose, Bedrock invocation logging, and X-Ray beyond the traces Lambda sends on its own.
-
-The diagram shows the finished system.
+- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, call notes with Bedrock, questions from Slack, the history of evals and runs, releases with GitHub OIDC and CodeDeploy, traces, dashboard, alarms and a budget.
+- Off until asked for: the log of what the model reads and writes, and the budget, which needs an amount.
 
 ```mermaid
 flowchart LR
@@ -19,6 +17,9 @@ flowchart LR
   ddb -. settings .-> mcp
   mcp --> flow[Step Functions: approval]
   flow --> slack[Slack]
+  slack -- question --> api --> questions[Lambda: questions] --> queue
+  jobs --> bedrock
+  jobs --> flow
   slack -- click --> api --> decision[Lambda: decision] --> flow
   flow --> ddb
   flow --> writer[Lambda: writer]
@@ -28,6 +29,8 @@ flowchart LR
   ddb -- stream --> archiver[Lambda: archive] --> archive[(S3 Object Lock)]
   github[GitHub Actions] -- OIDC --> evals[Evals] --> bedrock
   evals --> history[(S3, Glue and Athena)]
+  mcp -- runs --> firehose[Firehose] --> history
+  jobs -- runs --> firehose
   github --> codedeploy[CodeDeploy] -. moves traffic .-> mcp
 ```
 
@@ -40,14 +43,15 @@ flowchart LR
 | Step Functions | Holds a proposed change until a person approves it |
 | DynamoDB | Settings with their history, proposals, and which messages were already sent |
 | S3 with Object Lock | Audit archive that cannot be edited |
-| EventBridge Scheduler and SQS | Weekly reports and meeting briefs, with retries and a dead letter queue |
-| Bedrock | Reads call notes and finds what changes in a deal |
+| EventBridge Scheduler and SQS | Weekly reports, meeting briefs, new cases, emails and questions, with retries and a dead letter queue |
+| Bedrock | Reads notes, emails, cases and questions. What it returns is checked before anyone sees it |
 | Secrets Manager and KMS | Salesforce and Slack credentials, encrypted with a customer key |
-| CloudWatch, X-Ray and SNS | Dashboard, traces and alarms |
+| CloudWatch, X-Ray and SNS | Dashboard, alarms, and traces with the time the model and Salesforce took |
+| Firehose | Copies every run from the logs to the history |
 | CodeDeploy | Canary releases with automatic rollback on alarms |
-| S3, Glue and Athena | History of the evals |
+| S3, Glue and Athena | History of the evals and of every run |
 | ECR | Versioned container images |
-| AWS Budgets | Spend alert |
+| AWS Budgets | Emails when the month passes 80% of the amount, or is on its way to pass it |
 
 ## IAM
 
@@ -61,7 +65,7 @@ flowchart LR
 
 ## Sign in
 
-Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. Three kinds of route are public: the one that tells a client where to sign in, the files of the settings page, and the one for Slack clicks, which checks Slack's signature and refuses anything older than five minutes. A test fails if any other route becomes public.
+Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. Three kinds of route are public: the one that tells a client where to sign in, the files of the settings page, and the two for Slack clicks and questions, which check Slack's signature and refuse anything older than five minutes. A test fails if any other route becomes public.
 
 Changing settings takes the `crm/settings` scope, which only the settings page can ask for, and membership in the `admins` group. An assistant's token has neither.
 
@@ -138,11 +142,17 @@ What the team decides is in the settings table and its page: channels, approvers
 Every tool call and job writes one structured record: operation, result, duration, time spent in Salesforce, number of calls, type of error, run id and trace id. CloudWatch turns it into metrics. It never holds names, search text or CRM values.
 
 - **Dashboard:** runs, errors and p95 per operation, the share spent waiting for Salesforce, approvals, cost and tokens of the model, approved and rejected proposals by prompt version, latest errors and the state of every alarm.
-- **Alarms:** errors and slowness per function, API errors, jobs that used all their tries, approvals that failed, changes that could not be written, model errors, cost of the model in a day, a day with many rejected proposals, and an archive that falls behind.
+- **Alarms:** errors and slowness per function, API errors, jobs that used all their tries, approvals that failed, changes that could not be written, errors of each prompt, cost of all of them in a day, a day with many rejected proposals, and an archive that falls behind.
+- **Budget:** the alarm of the model sees only what this project spends on it. The budget sees the bill of the account, so give each environment its own. It needs `alarms.monthly_budget` and at least one email.
+- **Traces:** each operation, each call to the model and each call to Salesforce is a step of the X-Ray trace of its request. Steps carry the version of the prompt and the type of error, never text.
 
 ## LLM run monitoring
 
 Each model call writes one record: run id, run id of the tool that made it, model, prompt version, input and output tokens, latency, estimated cost and errors. A proposal remembers the prompt it came from, so each decision in Slack is counted for that version.
+
+Firehose copies every record from the logs to S3, one folder per day, and the `runs` table sits next to the evals in Athena. Two saved queries answer what the model cost by month and how often people approve what each version proposes. The history stays for 400 days unless `run_history_days` says otherwise. Runs reach it up to 15 minutes late.
+
+None of this has the text. To find out why an answer was wrong, `model_log` turns on the invocation log of Bedrock: what was asked and answered, word by word. It holds CRM text, so it is off by default, refused in prod, and forgets after 7 days. Only the people named in it can open it, with a second factor, through a role that can do nothing else. Bedrock has one such setting per account and region, so it also records the calls of anything else there.
 
 | Need | Service |
 |---|---|

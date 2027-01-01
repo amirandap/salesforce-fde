@@ -304,8 +304,16 @@ variable "alarms" {
     archive_lag_minutes = optional(number, 60)
     model_cost_per_day  = optional(number, 5)
     rejected_percent    = optional(number, 50)
+    monthly_budget      = optional(number)
   })
   default = {}
+
+  validation {
+    condition = var.alarms.monthly_budget == null ? true : (
+      var.alarms.monthly_budget > 0 && length(var.alarms.emails) > 0 && length(var.alarms.emails) <= 10
+    )
+    error_message = "alarms.monthly_budget is dollars, and needs from 1 to 10 alarms.emails to write to."
+  }
 
   validation {
     condition     = var.alarms.model_cost_per_day > 0
@@ -351,6 +359,46 @@ variable "model" {
   validation {
     condition     = contains(["low", "medium", "high"], var.model.effort)
     error_message = "model.effort must be low, medium or high. More does not fit in the time an assistant waits."
+  }
+}
+
+variable "run_history_days" {
+  description = "Days that the history of runs is kept."
+  type        = number
+  default     = 400
+
+  validation {
+    condition     = var.run_history_days >= 30
+    error_message = "run_history_days must be 30 or more."
+  }
+}
+
+variable "model_log" {
+  description = <<-TEXT
+    Keep what the model reads and writes, word by word, to study a wrong answer. Null leaves it off.
+    It records every Bedrock call of the account in the region, whoever makes it.
+  TEXT
+  type = object({
+    days     = optional(number, 7)
+    auditors = set(string)
+  })
+  default = null
+
+  validation {
+    condition     = var.model_log == null || var.environment != "prod"
+    error_message = "model_log would keep the text of real customers. It cannot be used in prod."
+  }
+
+  validation {
+    condition     = var.model_log == null ? true : var.model_log.days >= 1 && var.model_log.days <= 30
+    error_message = "model_log.days must be between 1 and 30."
+  }
+
+  validation {
+    condition = var.model_log == null ? true : length(var.model_log.auditors) > 0 && alltrue([
+      for arn in var.model_log.auditors : can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/", arn))
+    ])
+    error_message = "model_log.auditors needs at least one user or role, by its ARN."
   }
 }
 

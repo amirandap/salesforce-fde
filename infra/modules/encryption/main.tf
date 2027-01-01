@@ -44,6 +44,27 @@ data "aws_iam_policy_document" "key" {
     }
   }
 
+  # Only used when the log of the model is on.
+  statement {
+    sid       = "BedrockLogsOfThisAccount"
+    actions   = ["kms:GenerateDataKey"]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["bedrock.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [var.account_id]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:bedrock:${var.region}:${var.account_id}:*"]
+    }
+  }
+
   # Alarms publish to an encrypted topic.
   statement {
     sid       = "AlarmsOfThisAccount"
