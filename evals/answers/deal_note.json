@@ -1,0 +1,45 @@
+{
+  "model": "written by hand",
+  "prompt": "deal_note.v1",
+  "prompt_digest": "2cd4154cf085",
+  "answers": {
+    "note-with-discount": [
+      {
+        "name": "write_opening",
+        "input": {
+          "opening": "Northwind Freight is buying the route planner and its onboarding for 84,000, 16% under the list price. The decision maker is Elena Voss. Nothing puts the close on 2027-01-15 at risk today.",
+          "questions": []
+        }
+      }
+    ],
+    "note-what-is-missing": [
+      {
+        "name": "write_opening",
+        "input": {
+          "opening": "O'Dell Machining is looking at a pilot for one shop for 18,000. Nobody from the customer is linked to the deal.",
+          "questions": [
+            "Who decides at O'Dell Machining?"
+          ]
+        }
+      }
+    ],
+    "note-invented-figure": [
+      {
+        "name": "write_opening",
+        "input": {
+          "opening": "Harbor & Pine Hotels wants the booking integration for 95,000.",
+          "questions": []
+        }
+      }
+    ],
+    "note-figure-in-words": [
+      {
+        "name": "write_opening",
+        "input": {
+          "opening": "Pinecrest Clinics is buying the intake forms at half of the usual price.",
+          "questions": []
+        }
+      }
+    ]
+  }
+}

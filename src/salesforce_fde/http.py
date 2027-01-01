@@ -21,7 +21,7 @@ from .client import SalesforceClient
 from .config import ConfigError
 from .llm import Model
 from .pipeline import Rules
-from .server import build_server
+from .server import WITH_MODEL, build_server
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +113,7 @@ def build_app(
     workflow: Workflow | None = None,
     model: Model | None = None,
     renewal_rules: renewals.Rules | None = None,
+    offers: frozenset[str] = WITH_MODEL,
 ) -> Starlette:
     server = build_server(
         connect,
@@ -120,6 +121,7 @@ def build_app(
         workflow,
         model,
         renewal_rules,
+        offers,
         token_verifier=verifier or JwtVerifier(settings),
         auth=AuthSettings(
             issuer_url=settings.issuer,

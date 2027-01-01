@@ -42,6 +42,9 @@ class SalesforceClient:
         path = f"/services/data/v{self._api_version}/sobjects/{table}/{record_id}"
         self._call("PATCH", path, json=values)
 
+    def create(self, table: str, values: dict) -> None:
+        self._call("POST", f"/services/data/v{self._api_version}/sobjects/{table}/", json=values)
+
     def _get(self, path: str, params: dict | None) -> dict:
         return self._call("GET", path, params=params).json()
 

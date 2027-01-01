@@ -92,7 +92,7 @@ async function call(method, body) {
 function read() {
   return Object.fromEntries(fields.map((field) => {
     if (field.type === "checkbox") return [field.name, field.checked];
-    if (field.name === "approvers") return [field.name, field.value.split(/[\s,]+/).filter(Boolean)];
+    if (field.tagName === "TEXTAREA") return [field.name, field.value.split(/[\s,]+/).filter(Boolean)];
     if (field.type === "number" || field.name === "summary_hour")
       return [field.name, field.value === "" ? null : Number(field.value)];
     return [field.name, field.value.trim() || null];

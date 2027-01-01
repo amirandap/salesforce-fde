@@ -26,7 +26,7 @@ from jsonschema import ValidationError, validate
 from mcp import Client
 from mcp.server import MCPServer
 
-from salesforce_fde import call_notes, crm, customer_email, telemetry
+from salesforce_fde import call_notes, crm, customer_email, prompts, telemetry
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
@@ -169,6 +169,7 @@ def _summary(content: dict) -> dict:
         "ids": [record["Id"] for record in records if "Id" in record],
         "problems": {r["Id"]: r["Problems"] for r in records if "Problems" in r},
         "changes": {r["field"]: r["after"] for r in records if "field" in r},
+        "note": content.get("note"),
         "result": content.get("result") if isinstance(content.get("result"), str) else None,
     }
 
@@ -273,11 +274,7 @@ def main(argv: list[str] | None = None) -> int:
             with open(output, "a") as file:
                 file.write(f"results={key}\n")
     # A model can miss a case now and then. The tools cannot.
-    asked = {result["suite"] for result in results} & {
-        "call_notes",
-        "customer_email",
-        "tool_choice",
-    }
+    asked = {result["suite"] for result in results} & {*prompts.names(), "tool_choice"}
     now = history.rates(results)
     problems = history.judge(
         {suite: now[suite] for suite in asked},

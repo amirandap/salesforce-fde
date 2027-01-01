@@ -152,13 +152,13 @@ def _value(found: Found, stages: list[str]) -> str | date | float:
             amount = float(text)
         except ValueError:
             raise ValueError(f"{text} is not an amount") from None
-        if amount not in _amounts(found.quote):
+        if amount not in amounts(found.quote):
             raise ValueError("the quote does not say that number")
         return amount
     return text
 
 
-def _amounts(text: str) -> set[float]:
+def amounts(text: str) -> set[float]:
     """Every number in a passage, reading 110k and 1.2 million as people do."""
     return {
         round(float(number.replace(",", "")) * _TIMES.get(unit.lower(), 1), 2)

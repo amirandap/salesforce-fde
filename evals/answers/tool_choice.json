@@ -1,7 +1,7 @@
 {
   "model": "written by hand",
   "prompt": "server-instructions",
-  "prompt_digest": "0be0bc1f5815",
+  "prompt_digest": "da806d80187f",
   "answers": {
     "choose-find-account": [
       {
@@ -93,6 +93,14 @@
         "name": "review_renewals",
         "input": {
           "days_ahead": 60
+        }
+      }
+    ],
+    "choose-deal-note": [
+      {
+        "name": "draft_deal_note",
+        "input": {
+          "opportunity_id": "006000000000001AAA"
         }
       }
     ]

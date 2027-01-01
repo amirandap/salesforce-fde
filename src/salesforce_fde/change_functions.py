@@ -17,7 +17,7 @@ import httpx
 from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
-from . import changes, telemetry
+from . import changes, deal_desk, telemetry
 from .approvals import AlreadyDecided, Proposals, ask, read_click, report
 from .aws import email_of, operating_settings, with_secret
 from .client import SalesforceClient
@@ -64,10 +64,14 @@ def decision(event: dict, context: Any) -> dict:
 
 def _decide(click: dict, record: dict) -> str | None:
     """Returns what to tell the person when the click changes nothing."""
-    if click["user"] not in operating_settings().current().approvers:
+    chosen, store = operating_settings().current(), _store()
+    if click["user"] not in {*chosen.approvers, *chosen.senior_approvers}:
         return "You are not on the list of people who can approve changes."
+    asked = json.loads(store.get(click["proposal_id"]).get("proposal", "{}"))
+    if click["user"] not in chosen.can_approve(asked):
+        return "This one needs someone from the list for big deals and discounts."
     try:
-        item = _store().decide(click["proposal_id"], click["status"], click["user"])
+        item = store.decide(click["proposal_id"], click["status"], click["user"])
         # Counted once, by who worked out the change. Rejections show which prompt to improve.
         record[click["status"]] = 1
         record["prompt"] = json.loads(item["proposal"]).get("source", "assistant")
@@ -106,7 +110,9 @@ def writer(event: dict, context: Any) -> dict:
         if item.get("status") != "approved":
             raise PermissionError("This proposal is not approved")
         client = SalesforceClient.from_settings(lambda: Settings.from_env(with_secret(os.environ)))
-        status, detail = changes.apply(client, json.loads(item["proposal"]))
+        proposal = json.loads(item["proposal"])
+        write = deal_desk.save if "note" in proposal else changes.apply
+        status, detail = write(client, proposal)
         store.finish(event["id"], status, detail)
         record["result"] = status
         return {"status": status}

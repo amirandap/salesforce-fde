@@ -26,7 +26,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Settings page | Channels, approvers, times and limits, with history | Done |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Done |
 | Customer email | Turns an email of a customer into a proposed update, or hands it to a person | Done, needs an intake |
-| Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
+| Deal Desk | Drafts the internal deal note and saves it once approved | Done |
 | Ask Your CRM | Read-only questions from Slack | Planned |
 | Case Triage | Classifies support cases and drafts the reply | Planned |
 
@@ -68,9 +68,10 @@ docker build -t salesforce-fde .
 | `prepare_meeting` | People, open deals with their problems and open tasks of an account |
 | `propose_update` | Sends a change of stage, next step, close date or amount for approval |
 | `propose_from_notes` | Reads call notes and sends what they change in a deal for approval |
+| `draft_deal_note` | Writes the internal note of a deal and sends it for approval |
 | `proposal_status` | What happened to a proposed change |
 
-The last three appear only in the deployed server, once approvals are on. `propose_from_notes` has its own switch.
+The last four appear only in the deployed server, once approvals are on. `propose_from_notes` and `draft_deal_note` have their own switches.
 
 ## Changing Salesforce
 
@@ -91,6 +92,16 @@ Paste what you wrote during a call. A model in Amazon Bedrock looks for a new ne
 - a date has to be real and not in the past.
 
 What fails a check is left out, and the assistant is told which part and why. The rest becomes a normal proposal, with the quotes as its reason, and waits for approval like any other. The model has no access to Salesforce.
+
+## Deal Desk
+
+`draft_deal_note` writes the note that a discount committee asks for: amount, products, discount over the list price, people, contract, risks and what is missing. Code takes every fact from Salesforce and writes it with its field. A model writes only the opening and the questions to settle. If it uses a figure that is not among the facts, there is no note.
+
+The note waits for approval in Slack and is saved as a Note on the opportunity. If the deal, its products, its people or its contract changed in between, it is not saved. A retry never leaves two.
+
+Big deals can need other approvers. An administrator sets an amount, a discount percent and who decides above them. The amount limit counts for field changes too.
+
+The reading user needs access to products, contact roles and contracts of the deal. The writing user needs the same, plus creating Notes.
 
 ## Customer email
 
@@ -159,7 +170,7 @@ python -m evals.run
 
 The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool and every prompt needs at least one or the tests fail.
 
-Three suites need a model: `call_notes` reads notes, `customer_email` reads emails and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
+Four suites need a model: `call_notes` reads notes, `customer_email` reads emails, `deal_note` writes the opening of a note and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
 
 ```bash
 export MODEL_ID=us.anthropic.claude-opus-5-5 MODEL_INPUT_PRICE=4.4 MODEL_OUTPUT_PRICE=22
@@ -199,7 +210,7 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can edit opportunities.
+Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can edit opportunities and add notes to them.
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars

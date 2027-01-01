@@ -47,7 +47,11 @@ class Operating(BaseModel):
     approvals_channel: Channel | None = None
     approvers: list[Person] = Field(default=[], max_length=50)
     approval_hours: int = Field(24, ge=1, le=168)
+    senior_amount: int | None = Field(None, ge=1)
+    senior_discount: int | None = Field(None, ge=1, le=100)
+    senior_approvers: list[Person] = Field(default=[], max_length=50)
     call_notes_enabled: bool = False
+    deal_notes_enabled: bool = False
     emails_enabled: bool = False
     emails_channel: Channel | None = None
 
@@ -61,6 +65,22 @@ class Operating(BaseModel):
     @property
     def renewal_rules(self) -> renewals.Rules:
         return renewals.Rules(self.renewals_days_ahead, self.renewals_idle_days)
+
+    @property
+    def offers(self) -> frozenset[str]:
+        """The tools with a model that assistants get."""
+        names = ("call_notes", "deal_notes")
+        return frozenset(name for name in names if getattr(self, f"{name}_enabled"))
+
+    def can_approve(self, proposal: dict) -> list[str]:
+        """Above the limits, only the people for big deals. Below them, they can decide too."""
+        over = (
+            self.senior_amount is not None and (proposal.get("amount") or 0) >= self.senior_amount
+        ) or (
+            self.senior_discount is not None
+            and (proposal.get("discount") or 0) >= self.senior_discount
+        )
+        return self.senior_approvers if over else [*self.approvers, *self.senior_approvers]
 
 
 class InvalidSettings(Exception):
@@ -86,10 +106,12 @@ def parse(values: dict) -> Operating:
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:
         problems["approvers"] = "Someone has to be able to approve"
-    if settings.call_notes_enabled and not settings.approvals_enabled:
-        problems["call_notes_enabled"] = "Turn on proposed changes first"
-    if settings.emails_enabled and not settings.approvals_enabled:
-        problems["emails_enabled"] = "Turn on proposed changes first"
+    for name in ("call_notes", "deal_notes", "emails"):
+        if getattr(settings, f"{name}_enabled") and not settings.approvals_enabled:
+            problems[f"{name}_enabled"] = "Turn on proposed changes first"
+    limited = settings.senior_amount is not None or settings.senior_discount is not None
+    if limited and not settings.senior_approvers:
+        problems["senior_approvers"] = "Someone has to be able to approve the big ones"
     if settings.timezone not in available_timezones():
         problems["timezone"] = "Use a name like America/New_York"
     if problems:

@@ -11,8 +11,9 @@ ACCOUNT_FIELDS = "Id, Name, Industry, Type, Website, Owner.Name, LastActivityDat
 CONTACT_FIELDS = "Id, Name, Title, Email, Phone, Account.Name"
 OPPORTUNITY_FIELDS = (
     "Id, Name, StageName, Amount, CloseDate, NextStep, LastActivityDate, "
-    "IsClosed, Account.Name, Owner.Name"
+    "IsClosed, AccountId, Account.Name, Owner.Name"
 )
+PRODUCT_FIELDS = "Id, Name, Quantity, ListPrice, UnitPrice, TotalPrice"
 MEETING_FIELDS = (
     "Id, Subject, StartDateTime, EndDateTime, Location, AccountId, "
     "Account.Name, Who.Name, Owner.Name, Owner.Email"
@@ -93,6 +94,28 @@ def get_opportunity(client: SalesforceClient, opportunity_id: str) -> dict:
     if not found:
         raise ValueError(f"No opportunity with Id {opportunity_id}")
     return found[0]
+
+
+def list_products(client: SalesforceClient, opportunity_id: str) -> list[dict]:
+    where = [f"OpportunityId = {soql.record_id(opportunity_id)}"]
+    return _select(client, PRODUCT_FIELDS, "OpportunityLineItem", where, "Id ASC", MAX_ROWS)
+
+
+def list_deal_people(client: SalesforceClient, opportunity_id: str) -> list[dict]:
+    """The contacts with a part in the deal. An account can have many more."""
+    fields = "Id, Role, IsPrimary, Contact.Name, Contact.Title"
+    where = [f"OpportunityId = {soql.record_id(opportunity_id)}"]
+    return _select(client, fields, "OpportunityContactRole", where, "Id ASC", 50)
+
+
+def list_active_contracts(client: SalesforceClient, account_id: str) -> list[dict]:
+    where = ["StatusCode = 'Activated'", f"AccountId = {soql.record_id(account_id)}"]
+    return _select(client, "Id, StartDate, EndDate", "Contract", where, "EndDate ASC", 50)
+
+
+def find_note(client: SalesforceClient, parent_id: str, title: str) -> bool:
+    where = [f"ParentId = {soql.record_id(parent_id)}", f"Title = {soql.text(title)}"]
+    return bool(_select(client, "Id", "Note", where, "Id ASC", 1))
 
 
 def list_open_stages(client: SalesforceClient) -> list[str]:

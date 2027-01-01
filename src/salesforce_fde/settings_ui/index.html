@@ -43,8 +43,12 @@
     <label class="switch"><input type="checkbox" name="approvals_enabled"> Let assistants propose changes</label>
     <label>Channel for approvals <input name="approvals_channel" placeholder="C0123456789" autocomplete="off"></label>
     <label>People who can approve, one Slack member id per line <textarea name="approvers" rows="3" placeholder="U0123456789"></textarea></label>
+    <label>A deal is big from this amount <input type="number" name="senior_amount" min="1"></label>
+    <label>A discount is big from this percent <input type="number" name="senior_discount" min="1" max="100"></label>
+    <label>People who approve the big ones, one Slack member id per line <textarea name="senior_approvers" rows="2" placeholder="U0123456789"></textarea></label>
     <label>Hours before a proposal expires <input type="number" name="approval_hours" min="1" max="168"></label>
     <label class="switch"><input type="checkbox" name="call_notes_enabled"> Work out changes from call notes. The notes are sent to a model in Amazon Bedrock</label>
+    <label class="switch"><input type="checkbox" name="deal_notes_enabled"> Draft the internal note of a deal. Its facts are sent to the same model</label>
     <label class="switch"><input type="checkbox" name="emails_enabled"> Work out changes from the emails of customers. They are sent to the same model</label>
     <label>Channel for emails that need a person <input name="emails_channel" placeholder="C0123456789" autocomplete="off"></label>
   </fieldset>

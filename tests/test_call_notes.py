@@ -126,7 +126,7 @@ def test_the_model_sees_the_deal_and_only_stages_it_may_use():
     ],
 )
 def test_reads_amounts_as_people_write_them(text, amounts):
-    assert call_notes._amounts(text) == amounts
+    assert call_notes.amounts(text) == amounts
 
 
 def test_the_newest_version_of_a_prompt_is_used(monkeypatch):

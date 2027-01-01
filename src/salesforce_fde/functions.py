@@ -38,12 +38,13 @@ def mcp(event: dict, context: Any) -> dict:
     signed_in = "authorization" in event["headers"]
     chosen = operating_settings().current() if signed_in else Operating()
     workflow = model = None
+    offers: frozenset[str] = frozenset()
     if arn and chosen.approvals_enabled:
         workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
-        if chosen.call_notes_enabled:
+        if offers := chosen.offers:
             model = Bedrock.from_env(os.environ)
     app = build_app(
-        connect, settings, chosen.rules, verifier, workflow, model, chosen.renewal_rules
+        connect, settings, chosen.rules, verifier, workflow, model, chosen.renewal_rules, offers
     )
     # The app object serves a single start and stop, and Mangum does both on every request.
     return Mangum(app, lifespan="on")(event, context)

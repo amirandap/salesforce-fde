@@ -11,6 +11,7 @@ from botocore.exceptions import ClientError
 from .changes import FIELDS, Proposal
 from .slack import Slack, escape
 
+MOST_NOTE = 2_600  # characters, Slack shows 3,000 in a block
 KEEP_DAYS = 90  # the archive in S3 keeps them longer
 ENDINGS = {
     "approved": "Approved, being applied",
@@ -128,6 +129,14 @@ def report(store: Proposals, slack: Slack, proposal_id: str) -> None:
 
 def describe(proposal: Proposal, requester: str) -> str:
     title = ", ".join(filter(None, (proposal["opportunity"], proposal["account"])))
+    if "note" in proposal:
+        body = escape(proposal["note"]["body"])
+        cut = (
+            body
+            if len(body) <= MOST_NOTE
+            else f"{body[:MOST_NOTE]}…\n(cut here, it is saved whole)"
+        )
+        return f"*Note for {escape(title)}*\n{cut}\nAsked by {escape(requester)}"
     lines = [f"*Change to {escape(title)}*"]
     for change in proposal["changes"]:
         before = "empty" if change["before"] in (None, "") else _value(change["before"])

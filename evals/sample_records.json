@@ -479,5 +479,52 @@
       "Status": "Working",
       "IsClosed": false
     }
+  ],
+  "OpportunityLineItem": [
+    {
+      "Id": "00k000000000001AAA",
+      "OpportunityId": "006000000000001AAA",
+      "Name": "Route planner",
+      "Quantity": 40,
+      "ListPrice": 2000,
+      "UnitPrice": 1700,
+      "TotalPrice": 68000
+    },
+    {
+      "Id": "00k000000000002AAA",
+      "OpportunityId": "006000000000001AAA",
+      "Name": "Onboarding",
+      "Quantity": 1,
+      "ListPrice": 20000,
+      "UnitPrice": 16000,
+      "TotalPrice": 16000
+    },
+    {
+      "Id": "00k000000000003AAA",
+      "OpportunityId": "006000000000004AAA",
+      "Name": "Pilot, one shop",
+      "Quantity": 1,
+      "ListPrice": null,
+      "UnitPrice": 18000,
+      "TotalPrice": 18000
+    }
+  ],
+  "OpportunityContactRole": [
+    {
+      "Id": "00K000000000001AAA",
+      "OpportunityId": "006000000000001AAA",
+      "Role": "Decision Maker",
+      "IsPrimary": true,
+      "Contact.Name": "Elena Voss",
+      "Contact.Title": "VP Operations"
+    }
+  ],
+  "Note": [
+    {
+      "Id": "002000000000001AAA",
+      "ParentId": "006000000000002AAA",
+      "Title": "Kickoff",
+      "Body": "Done"
+    }
   ]
 }

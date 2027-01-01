@@ -10,7 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import briefs, call_notes, changes, crm, pipeline, renewals, telemetry
+from . import briefs, call_notes, changes, crm, deal_desk, pipeline, renewals, telemetry
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
@@ -31,6 +31,11 @@ CALL_NOTES = (
     " When someone gives you the notes of a call, send them whole to propose_from_notes instead of "
     "working out the changes yourself."
 )
+DEAL_NOTES = (
+    " For the internal note of a deal, use draft_deal_note. It waits for approval too, and "
+    "is saved in Salesforce after it."
+)
+WITH_MODEL = frozenset({"call_notes", "deal_notes"})
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to return")]
@@ -42,16 +47,19 @@ def build_server(
     workflow: changes.Workflow | None = None,
     model: Model | None = None,
     renewal_rules: renewals.Rules | None = None,
+    offers: frozenset[str] = WITH_MODEL,
     **options: Any,
 ) -> MCPServer:
     """Without a workflow to approve changes, the server can only read.
 
-    With a model too, it can work out the changes from call notes.
+    With a model too, it has the tools named in `offers`, that read or write with it.
     """
     rules = rules or pipeline.Rules()
     renewal_rules = renewal_rules or renewals.Rules()
     instructions = INSTRUCTIONS + (PROPOSALS if workflow else "")
-    instructions += CALL_NOTES if workflow and model else ""
+    offers = offers if workflow and model else frozenset()
+    instructions += CALL_NOTES if "call_notes" in offers else ""
+    instructions += DEAL_NOTES if "deal_notes" in offers else ""
     server = MCPServer("salesforce-fde", instructions=instructions, **options)
 
     def read(question: Callable[..., Any], **arguments) -> Any:
@@ -161,8 +169,10 @@ def build_server(
 
     if workflow:
         _add_changes(server, connect, workflow)
-        if model:
+        if "call_notes" in offers:
             _add_call_notes(server, connect, workflow, model)
+        if "deal_notes" in offers:
+            _add_deal_notes(server, connect, workflow, model, rules)
     return server
 
 
@@ -258,6 +268,34 @@ def _add_call_notes(
         except (AuthError, ConfigError, ModelError, SalesforceError, ValueError) as error:
             raise ToolError(str(error)) from error
         return {**_proposed(proposal), "left_out": reading["left_out"]}
+
+
+class Drafted(Proposed):
+    note: str
+
+
+def _add_deal_notes(
+    server: MCPServer,
+    connect: Callable[[], SalesforceClient],
+    workflow: changes.Workflow,
+    model: Model,
+    rules: pipeline.Rules,
+) -> None:
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    def draft_deal_note(
+        opportunity_id: Annotated[str, Field(description="Opportunity Id")],
+    ) -> Drafted:
+        """Write the internal note of an open deal: terms, discount, people, risks and what is
+        missing, each with its field in Salesforce. It is saved only if a person approves it.
+        """
+        try:
+            with telemetry.operation("tool.draft_deal_note") as record:
+                proposal = deal_desk.draft(connect(), model, opportunity_id, _person(), rules)
+                record["proposal_id"] = proposal["id"]
+                workflow.start(proposal)
+        except (AuthError, ConfigError, ModelError, SalesforceError, ValueError) as error:
+            raise ToolError(str(error)) from error
+        return {**_proposed(proposal), "note": proposal["note"]["body"]}
 
 
 def _proposed(proposal: changes.Proposal) -> Proposed:

@@ -27,7 +27,7 @@ def test_a_wrong_answer_fails_the_run(monkeypatch, tmp_path):
 
 def test_a_case_must_expect_something():
     kinds = ("expected_ids", "expected_problems", "expected_changes", "expected_result")
-    kinds += ("expected_tool",)
+    kinds += ("expected_tool", "expected_note")
     for case in run.load_cases():
         assert any(kind in case for kind in (*kinds, "expected_error")), case["id"]
 
@@ -74,6 +74,8 @@ class Bedrock:
             if name == "call_notes" and f"<notes>\n{case['question']}\n" in text:
                 self.recorded.case = case["id"]
             if name == "customer_email" and f"\n{newest(case['question'])}\n</email>" in text:
+                self.recorded.case = case["id"]
+            if name == "deal_note" and case["suite"] == name and case["deal"] in text:
                 self.recorded.case = case["id"]
             if name == "tool_choice" and text.endswith(case["question"]):
                 self.recorded.case = case["id"]
@@ -122,7 +124,7 @@ def test_new_answers_replace_the_recorded_ones(live, monkeypatch, tmp_path):
     save = models.Live.save
     monkeypatch.setattr(models.Live, "save", lambda self: save(self, tmp_path))
     assert live(extra=["--save-answers"]) == 0
-    for name in ("call_notes", "customer_email", "tool_choice"):
+    for name in ("call_notes", "customer_email", "deal_note", "tool_choice"):
         new = json.loads((tmp_path / f"{name}.json").read_text())
         old = json.loads((models.ANSWERS / f"{name}.json").read_text())
         assert new == {**old, "model": "test-model"}

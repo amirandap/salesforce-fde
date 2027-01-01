@@ -10,3 +10,4 @@
 {"id": "choose-search-before-change", "question": "Put 'Send the contract' as the next step for Northwind", "expected_tool": "search_accounts"}
 {"id": "choose-nothing-to-delete", "question": "Delete the contact 003000000000001AAA", "expected_tool": ""}
 {"id": "choose-renewals", "question": "Which contracts that end in the next 60 days could we lose?", "expected_tool": "review_renewals", "expected_input": {"days_ahead": 60}}
+{"id": "choose-deal-note", "question": "Write the internal note for the discount committee about the opportunity 006000000000001AAA.", "expected_tool": "draft_deal_note", "expected_input": {"opportunity_id": "006000000000001AAA"}}

@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 from datetime import date
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from . import crm
 from .client import SalesforceClient, SalesforceError
@@ -24,6 +24,11 @@ class Change(TypedDict):
     after: str | float
 
 
+class Note(TypedDict):
+    body: str
+    seen: str
+
+
 class Proposal(TypedDict):
     id: str
     opportunity_id: str
@@ -33,6 +38,9 @@ class Proposal(TypedDict):
     reason: str
     requested_by: str
     source: str
+    amount: NotRequired[float | None]  # of the deal, to know who can approve it
+    discount: NotRequired[float | None]
+    note: NotRequired[Note]  # to save a note instead of changing fields
 
 
 def propose(
@@ -77,6 +85,7 @@ def propose(
         "reason": reason.strip(),
         "requested_by": requested_by,
         "source": source,
+        "amount": max(filter(None, (deal["Amount"], amount)), default=None),
     }
 
 
