@@ -7,6 +7,12 @@ variable "state_machine_arn" { type = string }
 variable "failed_jobs_queue" { type = string }
 variable "archive_function" { type = string }
 
+variable "mail" {
+  description = "Queues of the intake of email, and its rule in SES. Null without intake."
+  type        = object({ queue = string, failed_queue = string, rule = string })
+  default     = null
+}
+
 variable "model_operations" {
   description = "Operations that call the model, one for each prompt."
   type        = set(string)
@@ -128,7 +134,34 @@ locals {
       threshold  = var.limits.archive_lag_min * 60000
       dimensions = { FunctionName = var.archive_function }
     }
-  })
+  }, local.mail)
+
+  mail = { for key, alarm in {
+    mail-given-up = {
+      about      = "An email could not be read and waits in the failed queue. If the emails are off in the settings page, that is why"
+      namespace  = "AWS/SQS"
+      metric     = "ApproximateNumberOfMessagesVisible"
+      statistic  = "Maximum"
+      threshold  = 1
+      dimensions = { QueueName = try(var.mail.failed_queue, "") }
+    }
+    mail-waiting = {
+      about      = "An email has waited for an hour and nobody has read it"
+      namespace  = "AWS/SQS"
+      metric     = "ApproximateAgeOfOldestMessage"
+      statistic  = "Maximum"
+      threshold  = 3600
+      dimensions = { QueueName = try(var.mail.queue, "") }
+    }
+    mail-refused = {
+      about      = "SES received an email and could not leave it in the bucket. It tries for 36 hours"
+      namespace  = "AWS/SES"
+      metric     = "PublishFailure"
+      statistic  = "Sum"
+      threshold  = 1
+      dimensions = { RuleName = try(var.mail.rule, "") }
+    }
+  } : key => alarm if var.mail != null && (key != "mail-refused" || try(var.mail.rule, null) != null) }
 
   wide = { height = 6, width = 12, type = "metric" }
 }

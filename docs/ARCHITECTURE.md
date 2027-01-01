@@ -3,7 +3,7 @@
 Status, nothing deployed yet:
 
 - Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, call notes with Bedrock, questions from Slack, the history of evals and runs, releases with GitHub OIDC and CodeDeploy, traces, dashboard, alarms and a budget.
-- Off until asked for: the log of what the model reads and writes, and the budget, which needs an amount.
+- Off until asked for: the intake of email, the log of what the model reads and writes, and the budget, which needs an amount.
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,7 @@ flowchart LR
   writer --> sf
   sched[EventBridge Scheduler] --> queue[SQS + DLQ] --> jobs[Lambda: jobs]
   jobs --> slack
+  ses[SES or Gmail] -.-> mail[SQS + DLQ] -.-> intake[Lambda: mail] -.-> queue
   ddb -- stream --> archiver[Lambda: archive] --> archive[(S3 Object Lock)]
   github[GitHub Actions] -- OIDC --> evals[Evals] --> bedrock
   evals --> history[(S3, Glue and Athena)]
@@ -47,6 +48,7 @@ flowchart LR
 | Bedrock | Reads notes, emails, cases and questions. What it returns is checked before anyone sees it |
 | Secrets Manager and KMS | Salesforce and Slack credentials, encrypted with a customer key |
 | CloudWatch, X-Ray and SNS | Dashboard, alarms, and traces with the time the model and Salesforce took |
+| SES, SNS and S3 | Receive the emails of customers, if it is turned on, and keep them for days |
 | Firehose | Copies every run from the logs to the history |
 | CodeDeploy | Canary releases with automatic rollback on alarms |
 | S3, Glue and Athena | History of the evals and of every run |
@@ -65,7 +67,7 @@ flowchart LR
 
 ## Sign in
 
-Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. Three kinds of route are public: the one that tells a client where to sign in, the files of the settings page, and the two for Slack clicks and questions, which check Slack's signature and refuse anything older than five minutes. A test fails if any other route becomes public.
+Cognito signs people in with a second factor and PKCE. Only an administrator adds people. The API rejects a request without a valid token and the `crm/read` scope before the function runs, and the function checks the token again. Three kinds of route are public: the one that tells a client where to sign in, the files of the settings page, and the two for Slack clicks and questions, which check Slack's signature and refuse anything older than five minutes. The intake of Gmail adds one for the notices of Google, and its function checks who signed them. A test fails if any other route becomes public.
 
 Changing settings takes the `crm/settings` scope, which only the settings page can ask for, and membership in the `admins` group. An assistant's token has neither.
 
@@ -111,6 +113,17 @@ The model runs inside the request, with one try and a 24 second limit, because A
 Notes can hold text that tries to give orders. The worst it can get is a proposal, shown in Slack with the quote behind it, that a person has to approve.
 
 The model, its price and its effort are Terraform parameters. The default is Claude Opus 5.5 through the US profile.
+
+## Receiving email
+
+1. SES checks the sender, leaves the email in a bucket and tells a topic, which fills a queue. For Gmail, a notice of Pub/Sub or a look every five minutes puts a message in the same queue.
+2. The function `mail` reads the settings and the email, and drops what it has already seen and what the company sent itself. It puts one message in the queue of jobs.
+3. The function `jobs` works out the proposals and a person approves them, like any other change.
+
+- **One owner of the settings.** They are in the settings table, and the page checks them when saving. The intake only reads them, so there is no second copy to keep equal.
+- **Nothing lost in silence.** Each step tries again and ends in a queue of failures with an alarm. Emails are kept for at least 15 days, one more than those queues, so what failed can still be read.
+- **Least privilege.** `mail` cannot reach Salesforce, Slack or the model. `notice` is open to the internet, so it holds no credential and can only ask `mail` to look at one mailbox. SES can write only under `inbox/`, and only by this rule.
+- **Not verified on AWS yet.** AWS documents no condition for SES on the key of an encrypted topic. The policy here limits it by the topic, so send a test email after the first deployment.
 
 ## Releases
 

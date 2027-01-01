@@ -8,6 +8,12 @@ variable "model_arns" {
   type        = list(string)
 }
 
+variable "reads_mail" {
+  description = "Whether the intake of email is deployed."
+  type        = bool
+  default     = false
+}
+
 locals {
   here = "${var.region}:${var.account_id}"
 }
@@ -100,6 +106,15 @@ data "aws_iam_policy_document" "this" {
       "arn:aws:s3:::${var.name}-model-log-${var.account_id}",
       "arn:aws:s3:::${var.name}-model-log-${var.account_id}/*",
     ]
+  }
+
+  dynamic "statement" {
+    for_each = var.reads_mail ? [1] : []
+    content {
+      sid       = "KeepMail"
+      actions   = ["s3:GetObject", "s3:PutObject"]
+      resources = ["arn:aws:s3:::${var.name}-mail-${var.account_id}/*"]
+    }
   }
 
   statement {

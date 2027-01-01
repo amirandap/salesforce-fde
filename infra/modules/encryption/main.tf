@@ -3,6 +3,12 @@ variable "region" { type = string }
 variable "account_id" { type = string }
 variable "deletion_window_days" { type = number }
 
+variable "receives_mail" {
+  description = "Whether SES leaves emails in a bucket and tells a topic, and the topic tells a queue."
+  type        = bool
+  default     = false
+}
+
 data "aws_iam_policy_document" "key" {
   #checkov:skip=CKV_AWS_109:A key policy has to let the account manage the key
   #checkov:skip=CKV_AWS_111:Same reason
@@ -78,6 +84,52 @@ data "aws_iam_policy_document" "key" {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [var.account_id]
+    }
+  }
+
+  # For the bucket, AWS documents these two conditions. For a topic it documents none, so there the
+  # context of the encryption says which one.
+  dynamic "statement" {
+    for_each = var.receives_mail ? [1] : []
+    content {
+      sid       = "MailOfThisAccount"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+      resources = ["*"]
+      principals {
+        type        = "Service"
+        identifiers = ["ses.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceAccount"
+        values   = [var.account_id]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "aws:SourceArn"
+        values   = ["arn:aws:ses:${var.region}:${var.account_id}:receipt-rule-set/*:receipt-rule/${var.name}-mail"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.receives_mail ? {
+      ses = { variable = "kms:EncryptionContext:aws:sns:topicArn", values = ["arn:aws:sns:${var.region}:${var.account_id}:${var.name}-mail"] }
+      sns = { variable = "kms:EncryptionContext:aws:sqs:arn", values = [for queue in ["mail", "mail-failed"] : "arn:aws:sqs:${var.region}:${var.account_id}:${var.name}-${queue}"] }
+    } : {}
+    content {
+      sid       = "MailNoticesFrom${title(statement.key)}"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+      resources = ["*"]
+      principals {
+        type        = "Service"
+        identifiers = ["${statement.key}.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = statement.value.variable
+        values   = statement.value.values
+      }
     }
   }
 }

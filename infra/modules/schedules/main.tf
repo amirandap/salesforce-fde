@@ -11,7 +11,8 @@ variable "schedules" {
     enabled    = bool
     expression = string
     timezone   = optional(string, "UTC")
-    message    = string # JSON, a map would turn its numbers into text
+    message    = string           # JSON, a map would turn its numbers into text
+    queue_arn  = optional(string) # another queue, without groups
   }))
 }
 
@@ -43,7 +44,7 @@ data "aws_iam_policy_document" "send" {
   statement {
     sid       = "SendToQueue"
     actions   = ["sqs:SendMessage"]
-    resources = [var.queue_arn]
+    resources = distinct(concat([var.queue_arn], [for one in var.schedules : one.queue_arn if one.queue_arn != null]))
   }
 
   statement {
@@ -85,15 +86,18 @@ resource "aws_scheduler_schedule" "this" {
   }
 
   target {
-    arn      = var.queue_arn
+    arn      = coalesce(each.value.queue_arn, var.queue_arn)
     role_arn = aws_iam_role.this.arn
     # jsonencode would write the angle brackets as \u003c and the time would never be filled in.
     input = replace(replace(
       jsonencode(merge(jsondecode(each.value.message), { scheduled_at = "<aws.scheduler.scheduled-time>" })),
     "\\u003c", "<"), "\\u003e", ">")
 
-    sqs_parameters {
-      message_group_id = each.key
+    dynamic "sqs_parameters" {
+      for_each = each.value.queue_arn == null ? [1] : []
+      content {
+        message_group_id = each.key
+      }
     }
 
     retry_policy {

@@ -20,6 +20,12 @@ variable "github" {
   }
 }
 
+variable "receives_mail" {
+  description = "Let the roles that apply change the rules of SES that receive email. IAM cannot limit it to one rule."
+  type        = bool
+  default     = false
+}
+
 variable "environments" {
   description = "Environments that GitHub deploys to in this account."
   type        = set(string)
@@ -229,6 +235,8 @@ data "aws_iam_policy_document" "look" {
       "scheduler:ListTagsForResource",
       "secretsmanager:DescribeSecret",
       "secretsmanager:GetResourcePolicy",
+      "ses:DescribeReceiptRule",
+      "ses:DescribeReceiptRuleSet",
       "sns:GetSubscriptionAttributes",
       "sns:GetTopicAttributes",
       "sns:ListTagsForResource",
@@ -443,6 +451,20 @@ data "aws_iam_policy_document" "change" {
       "sns:Unsubscribe",
     ]
     resources = ["*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.receives_mail ? [1] : []
+    content {
+      sid = "ReceiveMail"
+      actions = [
+        "ses:CreateReceiptRule",
+        "ses:DeleteReceiptRule",
+        "ses:SetReceiptRulePosition",
+        "ses:UpdateReceiptRule",
+      ]
+      resources = ["*"]
+    }
   }
 
   statement {

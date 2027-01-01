@@ -35,7 +35,66 @@ locals {
     }
   }
 
-  functions = {
+  # The two of the intake of email, in TypeScript and from their own package.
+  mail_functions = { for name, function in {
+    mail = {
+      handler  = "index.mail"
+      settings = { memory_mb = try(var.mail_intake.memory_mb, 0), timeout_seconds = try(var.mail_intake.timeout_seconds, 0), reserved_concurrency = -1 }
+      secrets  = local.mail_from_gmail ? ["gmail"] : []
+      keys     = ["dynamodb", "s3", "sqs"]
+      environment = merge(
+        {
+          MAIL_BUCKET    = one(module.mail_intake[*].bucket)
+          MAIL_TABLE     = try(module.tables["mail"].name, null)
+          JOBS_QUEUE_URL = module.jobs_queue.url
+        },
+        local.mail_from_gmail ? {
+          GMAIL_SECRET_ARN = local.secret_arns["gmail"]
+          GMAIL_TOPIC      = var.mail_intake.gmail.topic
+        } : {},
+      )
+      can = { for what, allowed in {
+        ReadSettings = local.read_settings
+        ReadMail = {
+          actions   = ["s3:GetObject"]
+          resources = ["${try(module.mail_intake[0].bucket_arn, "")}/inbox/*"]
+        }
+        KeepMail = {
+          actions   = ["s3:PutObject"]
+          resources = ["${try(module.mail_intake[0].bucket_arn, "")}/mail/*"]
+        }
+        RememberMail = {
+          actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          resources = [try(module.tables["mail"].arn, "")]
+        }
+        QueueJobs = {
+          actions   = ["sqs:SendMessage"]
+          resources = [module.jobs_queue.arn]
+        }
+      } : what => allowed if !(what == "ReadMail" && !local.mail_from_ses) && !(what == "KeepMail" && !local.mail_from_gmail) }
+    }
+
+    # Open to the internet, like the ones of Slack. It only asks the other one to look.
+    mail-notice = {
+      handler  = "index.notice"
+      settings = var.change_functions
+      secrets  = []
+      keys     = ["sqs"]
+      environment = {
+        INTAKE_QUEUE_URL = one(module.mail_queue[*].url)
+        NOTICE_AUDIENCE  = "${module.api.endpoint}/mail/notice"
+        NOTICE_ACCOUNT   = try(var.mail_intake.gmail.push_account, null)
+      }
+      can = {
+        AskToLook = {
+          actions   = ["sqs:SendMessage"]
+          resources = [try(module.mail_queue[0].arn, "")]
+        }
+      }
+    }
+  } : name => function if name == "mail" ? local.mail : local.mail_from_gmail }
+
+  functions = merge(local.mail_functions, {
     mcp = {
       handler  = "functions.mcp"
       settings = var.mcp_function
@@ -208,7 +267,7 @@ locals {
         }
       }
     }
-  }
+  })
 }
 
 data "aws_iam_policy_document" "function" {
@@ -257,7 +316,9 @@ module "functions" {
   permissions_boundary = module.boundary.arn
   log_retention_days   = var.log_retention_days
 
-  handler      = "salesforce_fde.${each.value.handler}"
+  # What is not in Python is in the package of the intake.
+  package      = contains(keys(local.mail_functions), each.key) ? var.mail_intake.package : null
+  handler      = contains(keys(local.mail_functions), each.key) ? each.value.handler : "salesforce_fde.${each.value.handler}"
   settings     = each.value.settings
   secret_arns  = [for name in each.value.secrets : local.secret_arns[name]]
   extra_policy = data.aws_iam_policy_document.function[each.key].json
@@ -267,9 +328,12 @@ module "functions" {
     SETTINGS_TABLE    = module.tables["settings"].name
   })
 
-  queue = each.key != "jobs" ? null : {
+  queue = each.key == "jobs" ? {
     arn             = module.jobs_queue.arn
     max_concurrency = var.jobs_function.max_concurrency
-  }
+    } : each.key == "mail" ? {
+    arn             = module.mail_queue[0].arn
+    max_concurrency = 2
+  } : null
   stream = each.key != "archive" ? null : { arn = module.tables["proposals"].stream_arn }
 }

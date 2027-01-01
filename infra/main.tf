@@ -28,6 +28,7 @@ module "encryption" {
   region               = var.region
   account_id           = var.aws_account_id
   deletion_window_days = var.kms_deletion_window_days
+  receives_mail        = local.mail_from_ses
 }
 
 module "registry" {
@@ -48,16 +49,17 @@ module "boundary" {
   account_id  = var.aws_account_id
   kms_key_arn = module.encryption.key_arn
   model_arns  = concat([local.model.profile_arn], local.model.foundation_arns)
+  reads_mail  = local.mail
 }
 
 # Terraform creates the secrets empty. Their values are set by hand and never touch the state.
 locals {
-  secrets = {
+  secrets = merge(local.mail_from_gmail ? { gmail = "JSON with the client_id and client_secret of the Google app, and mailboxes with the refresh token of each address" } : {}, {
     salesforce-read  = "JSON with client_id and client_secret of the read-only Salesforce app"
-    salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities"
+    salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities and cases, and add tasks, cases, notes and comments"
     slack            = "JSON with the token of the Slack app"
     slack-signing    = "JSON with the signing_secret of the Slack app"
-  }
+  })
   secret_arns = { for name, secret in aws_secretsmanager_secret.this : name => secret.arn }
 }
 
@@ -84,11 +86,12 @@ module "tables" {
 }
 
 locals {
-  tables = {
+  tables = { for name, table in {
     settings   = { keys = { partition = "scope", sort = "version", sort_type = "N" }, expires = "" }
     proposals  = { keys = { partition = "id" }, expires = "expires_at" }
     deliveries = { keys = { partition = "id" }, expires = "expires_at" }
-  }
+    mail       = { keys = { partition = "id" }, expires = "expires_at" } # which emails were read, and how far in Gmail
+  } : name => table if name != "mail" || local.mail }
 }
 
 module "audit" {
@@ -141,14 +144,15 @@ module "api" {
   }
 
   functions = {
-    for name in ["mcp", "decision", "questions", "settings"] : name => {
+    for name in concat(["mcp", "decision", "questions", "settings"], local.mail_from_gmail ? ["mail-notice"] : []) : name => {
       name       = module.functions[name].function_name
       alias      = module.functions[name].alias_name
       invoke_arn = module.functions[name].alias_invoke_arn
     }
   }
 
-  routes = {
+  # Google has no token of ours either. The function checks who signed the notice.
+  routes = merge(local.mail_from_gmail ? { "POST /mail/notice" = { function = "mail-notice" } } : {}, {
     "ANY /mcp"          = { function = "mcp", scope = module.identity.read_scope }
     "GET /api/settings" = { function = "settings", scope = module.identity.settings_scope }
     "PUT /api/settings" = { function = "settings", scope = module.identity.settings_scope }
@@ -161,7 +165,7 @@ module "api" {
     # The page itself. Its data comes from /api/settings.
     "GET /settings"        = { function = "settings" }
     "GET /settings/{file}" = { function = "settings" }
-  }
+  })
 }
 
 module "jobs_queue" {
@@ -185,7 +189,7 @@ module "schedules" {
   queue_arn            = module.jobs_queue.arn
 
   # Whether each job does anything, and at what time, is decided in the settings page.
-  schedules = {
+  schedules = merge(local.mail_schedules, {
     pipeline-summary = {
       enabled    = true
       expression = "cron(0 * * * ? *)"
@@ -206,7 +210,7 @@ module "schedules" {
       expression = "cron(0/${var.look_for_cases_every} * * * ? *)"
       message    = jsonencode({ job = "find_cases", every_minutes = var.look_for_cases_every })
     }
-  }
+  })
 }
 
 module "approval_flow" {
@@ -236,7 +240,12 @@ module "monitoring" {
   failed_jobs_queue = "${local.name}-jobs-failed.fifo"
   archive_function  = module.functions["archive"].function_name
   monthly_budget    = var.alarms.monthly_budget
-  model_operations  = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "support_email"]
+  mail = !local.mail ? null : {
+    queue        = module.mail_queue[0].name
+    failed_queue = module.mail_queue[0].failed_name
+    rule         = module.mail_intake[0].rule
+  }
+  model_operations = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "support_email"]
 
   functions = {
     for name, function in local.functions : name => {
@@ -313,4 +322,43 @@ module "model_log" {
   permissions_boundary = module.boundary.arn
   days                 = var.model_log.days
   auditors             = var.model_log.auditors
+}
+
+# The intake of email. All of it is off unless `mail_intake` says otherwise.
+locals {
+  mail            = var.mail_intake != null
+  mail_from_ses   = try(var.mail_intake.ses, null) != null
+  mail_from_gmail = try(var.mail_intake.gmail, null) != null
+
+  # Gmail forgets to tell after a week, and a notice can get lost.
+  mail_schedules = { for name, schedule in {
+    gmail-watch = { expression = "cron(23 5 * * ? *)", message = jsonencode({ gmail = "watch" }) }
+    gmail-pull  = { expression = "rate(5 minutes)", message = jsonencode({ gmail = "pull" }) }
+  } : name => merge(schedule, { enabled = true, queue_arn = module.mail_queue[0].arn }) if local.mail_from_gmail }
+}
+
+module "mail_intake" {
+  source = "./modules/mail_intake"
+  count  = local.mail ? 1 : 0
+
+  name        = local.name
+  region      = var.region
+  account_id  = var.aws_account_id
+  kms_key_arn = module.encryption.key_arn
+  keep_days   = var.mail_intake.keep_days
+  ses         = var.mail_intake.ses
+  queue       = { arn = module.mail_queue[0].arn, failed_arn = module.mail_queue[0].failed_arn }
+}
+
+module "mail_queue" {
+  source = "./modules/queue"
+  count  = local.mail ? 1 : 0
+
+  name                       = "${local.name}-mail"
+  kms_key_arn                = module.encryption.key_arn
+  fifo                       = false
+  topic_arn                  = local.mail_from_ses ? "arn:aws:sns:${var.region}:${var.aws_account_id}:${local.name}-mail" : null
+  keep_seconds               = 1209600
+  visibility_timeout_seconds = 6 * var.mail_intake.timeout_seconds
+  max_attempts               = var.mail_intake.max_attempts
 }

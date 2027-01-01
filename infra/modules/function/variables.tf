@@ -1,13 +1,23 @@
 variable "name" { type = string }
 variable "region" { type = string }
 variable "account_id" { type = string }
-variable "image_uri" { type = string }
 variable "kms_key_arn" { type = string }
 variable "permissions_boundary" { type = string }
 variable "log_retention_days" { type = number }
 
+variable "image_uri" {
+  description = "Image of this project. Null when there is a package."
+  type        = string
+}
+
+variable "package" {
+  description = "Zip for Node.js to run in place of the image."
+  type        = string
+  default     = null
+}
+
 variable "handler" {
-  description = "Python function inside the image, for example salesforce_fde.functions.mcp."
+  description = "Function inside the image or the package, for example salesforce_fde.functions.mcp."
   type        = string
 }
 

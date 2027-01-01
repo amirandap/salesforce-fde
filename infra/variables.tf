@@ -362,6 +362,65 @@ variable "model" {
   }
 }
 
+variable "mail_intake" {
+  description = <<-TEXT
+    Receive the emails of customers, from Amazon SES, from Gmail or from both. Null leaves it off.
+    `package` is the zip of the intake, which is not part of this repository. Which mailboxes are
+    read, who can write and what each mailbox is for is in the settings page.
+  TEXT
+  type = object({
+    package         = string
+    keep_days       = optional(number, 15)
+    memory_mb       = optional(number, 512)
+    timeout_seconds = optional(number, 120)
+    max_attempts    = optional(number, 5)
+    ses = optional(object({
+      rule_set = string
+      domains  = set(string)
+    }))
+    gmail = optional(object({
+      topic        = string
+      push_account = string
+    }))
+  })
+  default = null
+
+  validation {
+    condition     = var.mail_intake == null ? true : fileexists(var.mail_intake.package)
+    error_message = "mail_intake.package is not there. Paths start in infra/."
+  }
+
+  validation {
+    condition     = var.mail_intake == null ? true : var.mail_intake.ses != null || var.mail_intake.gmail != null
+    error_message = "mail_intake needs ses, gmail or both."
+  }
+
+  validation {
+    condition     = var.mail_intake == null ? true : var.mail_intake.keep_days >= 15 && var.mail_intake.keep_days <= 90
+    error_message = "mail_intake.keep_days must be between 15 and 90. What fails can wait 14 days for someone."
+  }
+
+  validation {
+    condition     = var.mail_intake == null ? true : var.mail_intake.timeout_seconds >= 30 && var.mail_intake.timeout_seconds <= 900
+    error_message = "mail_intake.timeout_seconds must be between 30 and 900."
+  }
+
+  validation {
+    condition = try(var.mail_intake.ses, null) == null ? true : length(var.mail_intake.ses.domains) > 0 && alltrue([
+      for domain in var.mail_intake.ses.domains : can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", domain))
+    ])
+    error_message = "mail_intake.ses.domains needs at least one domain. Without any, SES would leave here the email of the whole account."
+  }
+
+  validation {
+    condition = try(var.mail_intake.gmail, null) == null ? true : (
+      can(regex("^projects/[^/]+/topics/[^/]+$", var.mail_intake.gmail.topic)) &&
+      endswith(var.mail_intake.gmail.push_account, ".iam.gserviceaccount.com")
+    )
+    error_message = "mail_intake.gmail.topic looks like projects/NAME/topics/NAME, and push_account is the service account that signs its notices."
+  }
+}
+
 variable "run_history_days" {
   description = "Days that the history of runs is kept."
   type        = number

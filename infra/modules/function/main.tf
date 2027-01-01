@@ -114,23 +114,31 @@ resource "aws_lambda_function" "this" {
   #checkov:skip=CKV_AWS_115:Concurrency is a parameter, new accounts have no room to reserve any
   #checkov:skip=CKV_AWS_116:Dead letter queues belong to the queue that calls the function
   #checkov:skip=CKV_AWS_117:It only talks to public APIs over TLS, a VPC would add a NAT and no protection
-  #checkov:skip=CKV_AWS_272:Code signing does not apply to container images
+  #checkov:skip=CKV_AWS_272:It does not apply to container images, and the only zip comes from who deploys
 
   function_name = var.name
   role          = aws_iam_role.this.arn
-  package_type  = "Image"
-  image_uri     = var.image_uri
+  package_type  = var.package == null ? "Image" : "Zip"
+  image_uri     = var.package == null ? var.image_uri : null
+  filename      = var.package
+  handler       = var.package == null ? null : var.handler
+  runtime       = var.package == null ? null : "nodejs22.x"
   architectures = ["x86_64"]
   publish       = true
+
+  source_code_hash = var.package == null ? null : filebase64sha256(var.package)
 
   memory_size                    = var.settings.memory_mb
   timeout                        = var.settings.timeout_seconds
   reserved_concurrent_executions = var.settings.reserved_concurrency
   kms_key_arn                    = var.kms_key_arn
 
-  image_config {
-    entry_point = ["python", "-m", "awslambdaric"]
-    command     = [var.handler]
+  dynamic "image_config" {
+    for_each = var.package == null ? [1] : []
+    content {
+      entry_point = ["python", "-m", "awslambdaric"]
+      command     = [var.handler]
+    }
   }
 
   environment {

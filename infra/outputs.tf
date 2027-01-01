@@ -64,3 +64,11 @@ output "model" {
   description = "Model that reads call notes, for the release to test before anything changes."
   value       = var.model
 }
+
+output "mail_intake" {
+  description = "Where the emails are kept, and the address for the push subscription of Pub/Sub."
+  value = !local.mail ? null : {
+    bucket     = module.mail_intake[0].bucket
+    notice_url = local.mail_from_gmail ? "${module.api.endpoint}/mail/notice" : null
+  }
+}

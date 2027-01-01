@@ -371,3 +371,92 @@ run "a_budget_is_created_when_asked" {
     error_message = "There is no budget."
   }
 }
+
+run "no_email_is_received_unless_asked" {
+  assert {
+    condition     = length(module.mail_intake) + length(module.mail_queue) == 0 && output.mail_intake == null
+    error_message = "The intake of email is on by default."
+  }
+  assert {
+    condition = length(setintersection(
+      toset(concat(keys(module.functions), keys(local.tables), keys(local.secrets), keys(module.schedules.messages))),
+      toset(["mail", "mail-notice", "gmail", "gmail-watch", "gmail-pull"]),
+    )) == 0
+    error_message = "Something of the intake is left when it is off."
+  }
+}
+
+# The mock only needs a file that exists.
+run "ses_alone_opens_nothing_to_the_internet" {
+  variables {
+    mail_intake = {
+      package = "tests/plan.tftest.hcl"
+      ses     = { rule_set = "inbound", domains = ["in.acme.example"] }
+    }
+  }
+  assert {
+    condition     = contains(keys(module.functions), "mail") && !contains(keys(module.functions), "mail-notice")
+    error_message = "Only Gmail needs the function for notices."
+  }
+  assert {
+    condition     = !contains(module.api.public_routes, "POST /mail/notice") && output.mail_intake.notice_url == null
+    error_message = "There is a public route that nothing uses."
+  }
+  assert {
+    condition     = !contains(keys(local.secrets), "gmail") && toset(keys(local.functions["mail"].can)) == toset(["ReadSettings", "ReadMail", "RememberMail", "QueueJobs"])
+    error_message = "It can do more than it needs: ${join(", ", keys(local.functions["mail"].can))}"
+  }
+  assert {
+    condition     = module.mail_intake[0].rule == "salesforce-fde-dev-mail" && module.mail_intake[0].keep_days == 15
+    error_message = "Unexpected rule or days."
+  }
+}
+
+run "gmail_has_its_own_credential_and_a_signed_way_in" {
+  variables {
+    mail_intake = {
+      package = "tests/plan.tftest.hcl"
+      gmail   = { topic = "projects/acme/topics/mail", push_account = "push@acme.iam.gserviceaccount.com" }
+    }
+  }
+  assert {
+    condition     = contains(module.api.public_routes, "POST /mail/notice") && output.mail_intake.notice_url == local.functions["mail-notice"].environment.NOTICE_AUDIENCE
+    error_message = "Google must sign for the same address that it calls."
+  }
+  assert {
+    condition     = length(local.functions["mail-notice"].secrets) == 0 && join(",", local.functions["mail"].secrets) == "gmail"
+    error_message = "The function open to the internet must hold no credential."
+  }
+  assert {
+    condition     = module.mail_intake[0].rule == null && !contains(keys(local.functions["mail"].can), "ReadMail")
+    error_message = "There is something of SES without SES."
+  }
+  assert {
+    condition     = jsondecode(module.schedules.messages["gmail-watch"]).gmail == "watch"
+    error_message = "Gmail would stop telling after a week."
+  }
+}
+
+run "ses_never_takes_the_email_of_the_whole_account" {
+  command = plan
+  variables {
+    mail_intake = { package = "tests/plan.tftest.hcl", ses = { rule_set = "inbound", domains = [] } }
+  }
+  expect_failures = [var.mail_intake]
+}
+
+run "what_failed_still_has_its_email" {
+  command = plan
+  variables {
+    mail_intake = { package = "tests/plan.tftest.hcl", keep_days = 7, ses = { rule_set = "inbound", domains = ["in.acme.example"] } }
+  }
+  expect_failures = [var.mail_intake]
+}
+
+run "the_intake_needs_its_package" {
+  command = plan
+  variables {
+    mail_intake = { package = "not-there.zip", ses = { rule_set = "inbound", domains = ["in.acme.example"] } }
+  }
+  expect_failures = [var.mail_intake]
+}

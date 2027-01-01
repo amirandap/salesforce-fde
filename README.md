@@ -261,7 +261,7 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can also edit opportunities, create and edit cases, create tasks, and add notes and comments.
+Create the rest and fill the secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can also edit opportunities, create and edit cases, create tasks, and add notes and comments.
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars
@@ -277,6 +277,41 @@ done
 Delete the files afterwards. In Bedrock, the account needs access to the model in the `model` variable. Check its price there too, because the cost alarm uses it.
 
 Then add people to the Cognito user pool, put whoever runs this in its `admins` group, and open `settings_url` to choose channels and turn things on. MCP clients need the `mcp_url` and `client_ids` outputs. Addresses in the `alarms` variable get an email when something breaks.
+
+### Receiving email
+
+Off by default. It adds a queue with its dead letter queue, a private encrypted bucket that forgets each email after 15 days, a function that reads them, and three alarms.
+
+The function is a separate TypeScript package, `mail-intake`, which is not in this repository and not on npm yet. So a clone of this repository cannot build it: you bring a zip. It can also be your own, for Node.js 22, with the two handlers below and a message that fits `contract/message.schema.json`.
+
+| Handler | Receives |
+|---|---|
+| `index.mail` | From its queue, the notice of SES about each email, or `{"gmail": "pull"}` and `{"gmail": "watch"}` |
+| `index.notice` | The push of Pub/Sub, over the internet. Only with Gmail |
+
+Put the zip in `infra/`, and in the file of the environment:
+
+```hcl
+mail_intake = {
+  package = "mail-intake.zip"
+
+  # Amazon SES. The domain needs its MX record there, and the rule set has to be active already.
+  ses = { rule_set = "inbound", domains = ["in.yourcompany.com"] }
+
+  # Gmail. The service account signs the notices.
+  gmail = { topic = "projects/acme/topics/mail", push_account = "push@acme.iam.gserviceaccount.com" }
+}
+```
+
+One of the two is enough. Then:
+
+1. With SES, if GitHub does the releases, apply the bootstrap with `TF_VAR_receives_mail=true`. Terraform only adds a rule to the set. It never creates or activates one, because an account has a single active set. The rule asks for TLS, so a sender without it is refused.
+2. With Gmail, fill the `gmail` secret, and point a push subscription with a signed token at the `notice_url` in the `mail_intake` output. Use that same address as its audience.
+3. In the settings page, add the mailboxes and the domains of your customers, and turn on emails.
+
+Turn it on in that order. While emails are off in the page, one from SES waits in the failed queue for 14 days and an alarm says so. Send it again from there with the redrive of SQS. Gmail catches up alone. The releases from GitHub need the zip too, so commit it to your copy.
+
+With Temporal there is no intake: start the job `customer_email` from your own.
 
 ### With Temporal, without AWS
 
