@@ -42,6 +42,12 @@ class Record(TypedDict):
     since: str  # when the email arrived, to look for the record from then on
 
 
+class Prospect(TypedDict):
+    table: str
+    site: str
+    lines: list[str]  # where each value comes from, for the person who approves
+
+
 class Proposal(TypedDict):
     id: str
     opportunity_id: str
@@ -55,6 +61,7 @@ class Proposal(TypedDict):
     discount: NotRequired[float | None]
     note: NotRequired[Note]  # to save a note instead of changing fields
     case: NotRequired[CaseWork]  # when it is about a case, and opportunity_id is its Id
+    prospect: NotRequired[Prospect]  # to fill a lead or an account, and opportunity_id is its Id
     record: NotRequired[Record]  # to add a task or a case, and opportunity_id is its contact
 
 

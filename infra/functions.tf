@@ -126,10 +126,15 @@ locals {
         SLACK_SECRET_ARN = local.secret_arns["slack"]
         DELIVERIES_TABLE = module.tables["deliveries"].name
         PROPOSALS_TABLE  = module.tables["proposals"].name
+        PROSPECTS_TABLE  = module.tables["prospects"].name
         JOBS_QUEUE_URL   = module.jobs_queue.url
       })
       can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
+        RememberProspects = {
+          actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+          resources = [module.tables["prospects"].arn]
+        }
         # How each draft ended, and what the model cost. The action accepts no resource.
         ReadDecisions = {
           actions   = ["dynamodb:GetItem"]

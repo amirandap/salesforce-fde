@@ -17,6 +17,7 @@ import json
 import os
 import time
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -32,12 +33,14 @@ from salesforce_fde import (
     crm,
     customer_email,
     prompts,
+    prospects,
     questions,
     telemetry,
 )
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
+from salesforce_fde.web import Answer, SiteProblem
 
 from . import history
 from .models import Live, Recorded
@@ -244,6 +247,56 @@ def run_triage(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
     }
 
 
+IDEAL = prospects.Rules(
+    activities=("irrigation, drip systems, riego",), countries=("Spain, España",)
+)
+
+
+def run_research(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
+    """What the website of a company says about it, with the pages of the case."""
+    started = time.perf_counter()
+    error, returned = None, {}
+    new = {
+        "Table": "Lead",
+        "Id": "00Q000000000003AAA",
+        "Name": "Northfield",
+        "Website": "https://northfield.example",
+        "CreatedDate": "2026-12-23T10:00:00.000+0000",
+        **dict.fromkeys(("Description", "Country", "City", "NumberOfEmployees")),
+    }
+
+    def web(url: str, seconds: float) -> Answer:
+        body = case["pages"].get(url)
+        return Answer(404 if body is None else 200, body=body or "")
+
+    try:
+        rules = replace(IDEAL, **case.get("rules", {}))
+        found = prospects.investigate(org, model, new | case.get("record", {}), rules, web)
+        changes = found.proposal["changes"] if found.proposal else []
+        returned = {
+            "score": found.score,
+            "changes": {change["field"]: change["after"] for change in changes},
+            "said": "\n".join(found.lines),
+        }
+    except (LookupError, SiteProblem, prospects.LeftOut) as problem:
+        error = str(problem)
+    expected = case.get("expected_error") or case["expected_research"]
+    passed = (
+        error is not None and expected in error
+        if "expected_error" in case
+        else error is None and all(_same(returned[k], v) for k, v in expected.items())
+    )
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "passed": passed,
+        "expected": expected,
+        "returned": returned,
+        "error": error,
+        "duration_ms": _since(started),
+    }
+
+
 def _same(returned: object, expected: object) -> bool:
     """A free text field is right when it contains the words of the case."""
     if isinstance(expected, dict) and "contains" in expected:
@@ -301,6 +354,8 @@ async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> li
                     result = run_email(org, model, case)
                 elif case["suite"] == "crm_question":
                     result = await asyncio.to_thread(run_question, org, model, case)
+                elif "pages" in case:
+                    result = run_research(org, model, case)
                 elif case["suite"] == "case_triage":
                     result = run_triage(org, model, case)
                 else:

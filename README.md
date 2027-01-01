@@ -22,6 +22,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
 | Renewal Radar | Contracts that end soon and what puts each one at risk, every week in Slack | Done |
 | Billing check | Won deals that Stripe does not bill, or bills for another amount | Done |
+| Prospect research | What the website of a new lead or account says, how well it fits, and the empty fields filled after an approval | Done |
 | Support results | What became of the cases each week, with and without a draft | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
@@ -186,6 +187,21 @@ A price by usage or by tiers, and a discount in Stripe, are reported as somethin
 Two things have to be true: each subscription carries the Salesforce id of its deal in `metadata.opportunity_id`, and the amount of a deal is for a year.
 
 It only reads. Create a [restricted key](https://docs.stripe.com/keys/restricted-api-keys) in Stripe with read access to subscriptions and nothing else. A secret key is refused, because it could also charge. Set `stripe = true` in the file of the environment, fill the `stripe` secret with `{"key": "rk_..."}` and turn it on in the settings page.
+
+## Prospect research
+
+Once a day it reads the website of the new leads and accounts, and for each one gives a score from 0 to 100 against the ideal customer that the team described. It proposes the empty fields: description, country, city and employees, and the year it started for accounts.
+
+- **Every value has its quote.** The model points at a sentence and the code checks that it is on the page, word for word, and that the value is inside. What does not hold up is dropped, and the message says why.
+- **The code does the score**, from what was confirmed: activity, country and size, with the points of the settings page. The reasons go with it.
+- **A field with a value never changes.** If the site says something else, the message says so. When a person approves, the record is read again and only what is still empty is filled.
+- **Only the site of the company**, over https: a few pages that `robots.txt` allows, with a limit of size and time. Every redirect is checked, and an address of the inside of a network is refused, also when the DNS changes its answer.
+- **Nothing about people.** Pages about the team are not opened, emails and phones are removed before the model sees the text, and a quote with a job title is dropped.
+- **A page that gives orders to an AI** is reported to whoever approves, and its orders are never used as a quote.
+
+A site that is down is tried on three days. What was left out, and why, goes in one message the next day. The score and its reasons are kept in their own table for 400 days and not in Salesforce.
+
+The credential that writes needs permission to edit leads and accounts.
 
 ## Support results
 

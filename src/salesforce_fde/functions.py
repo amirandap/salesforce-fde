@@ -21,6 +21,7 @@ from .http import JwtVerifier, RemoteSettings, build_app
 from .jobs import Jobs
 from .llm import Bedrock
 from .operating import Operating
+from .prospects import Research
 from .slack import Slack, is_from_slack, read_question
 
 # It logs the text of every tool error, and that text can name a customer.
@@ -77,7 +78,8 @@ def jobs(event: dict, context: Any) -> None:
     workflow = model = None
     if chosen.approvals_enabled:
         workflow = runs.workflow(chosen.approval_hours)
-    if chosen.emails_enabled or chosen.questions_enabled or chosen.cases_enabled:
+    asks = ("emails", "questions", "cases", "prospects")
+    if any(getattr(chosen, f"{name}_enabled") for name in asks):
         model = Bedrock.from_env(os.environ)
     stripe = None
     if chosen.billing_enabled and {"STRIPE_SECRET_ARN", "STRIPE_KEY"} & os.environ.keys():
@@ -95,6 +97,7 @@ def jobs(event: dict, context: Any) -> None:
         stripe,
         _proposal,
         model_cost,
+        Research(boto3.resource("dynamodb").Table(os.environ["PROSPECTS_TABLE"])),
     )
     for record in event["Records"]:
         message = json.loads(record["body"])

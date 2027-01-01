@@ -1,6 +1,8 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
 pipeline_summary, renewal_radar   weekly reports. Called every hour, they work in the chosen one
+find_prospects                    new leads and accounts to research, and how the day before went
+research_prospect                 what the website of one of them says
 support_results                   what became of the cases, with and without a draft, weekly too
 billing_check                     signed deals against Stripe, every day at the chosen hour
 find_meetings, find_cases         look for what is new and queue one job for each
@@ -23,6 +25,7 @@ from . import (
     crm,
     customer_email,
     pipeline,
+    prospects,
     questions,
     renewals,
     support_results,
@@ -36,6 +39,7 @@ from .llm import Model, ModelError
 from .operating import DAYS, Operating
 from .server import build_server
 from .slack import Slack, clock, escape
+from .web import SiteProblem, Web, open_page
 
 MOST = 10  # of each kind in a message, it has to be read in the elevator
 
@@ -53,11 +57,15 @@ class Jobs:
     stripe: billing.Stripe | None = None
     proposals: Callable[[str], dict] | None = None  # by id, with how each one ended
     spent: Callable[[str, datetime, datetime], float | None] | None = None
+    research: prospects.Research | None = None
+    web: Web = open_page
 
     def run(self, message: dict) -> None:
         jobs = {
             "pipeline_summary": self.pipeline_summary,
             "renewal_radar": self.renewal_radar,
+            "find_prospects": self.find_prospects,
+            "research_prospect": self.research_prospect,
             "support_results": self.support_results,
             "billing_check": self.billing_check,
             "find_meetings": self.find_meetings,
@@ -93,6 +101,83 @@ class Jobs:
         text = escape(renewals.summary(report, chosen.renewals_days_ahead))
         self.deliveries.once(
             f"renewals {day}", lambda: self.slack.post(chosen.renewals_channel, text)
+        )
+
+    def find_prospects(self, scheduled_at: str) -> None:
+        """Picks the ones of the day once, so a second try cannot go over the limit."""
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        if not chosen.prospects_enabled or now.hour != chosen.prospects_hour:
+            return
+        today, key = now.date(), f"day {now.date()}"
+        if not (plan := self.research.get(key)):
+            since = now - timedelta(days=chosen.prospects_window_days)
+            found = crm.list_prospects(self.salesforce, chosen.prospects_tables, since)
+            waiting = [record for record in found if self.research.pending(record, today)]
+            picked = waiting[: chosen.prospects_daily_limit]
+            plan = {
+                "records": [[record["Table"], record["Id"]] for record in picked],
+                "waiting": len(waiting) - len(picked),
+            }
+            self.research.put(key, **plan)
+        for table, record_id in plan["records"]:
+            work = {"job": "research_prospect", "table": table, "record_id": record_id}
+            self.enqueue(work | {"day": f"{today}"}, record_id)
+        self._report_prospects(today - timedelta(days=1))
+
+    def research_prospect(self, table: str, record_id: str, day: str) -> None:
+        chosen = self.settings
+        record = crm.find_prospect(self.salesforce, table, record_id)
+        if not chosen.prospects_enabled or not record:
+            return
+        if not self.research.pending(record, date.fromisoformat(day)):
+            return
+        state = {"name": record["Name"], "website": record["Website"], "day": day}
+        saved = self.research.get(record_id)
+        tries = int(saved["tries"]) if saved.get("website") == record["Website"] else 0
+        try:
+            found = prospects.investigate(
+                self.salesforce, self.model, record, chosen.prospects_rules, self.web
+            )
+        except prospects.LeftOut as problem:
+            self.research.put(record_id, **state, done=True, tries=tries, why=str(problem))
+            return
+        except (SiteProblem, ModelError) as problem:
+            tries += 1
+            done = tries >= prospects.MOST_TRIES
+            self.research.put(record_id, **state, done=done, tries=tries, why=str(problem))
+            return
+        if found.proposal:
+            self.workflow.start(found.proposal)
+        else:
+            lines = [f"*{record['Name']} ({found.site})*: fit {found.score} of 100", *found.lines]
+            lines.append("Nothing to fill in Salesforce")
+            text = escape("\n".join(lines))
+            self.deliveries.once(
+                f"prospect {record_id} {found.site}",
+                lambda: self.slack.post(chosen.prospects_channel, text),
+            )
+        facts = [fact.model_dump() for fact in found.facts]
+        result = {"score": found.score, "reasons": found.reasons, "facts": facts}
+        self.research.put(record_id, **state, done=True, tries=tries, **result)
+
+    def _report_prospects(self, day: date) -> None:
+        """The ones that said nothing, in one message. The others have their own."""
+        plan = self.research.get(f"day {day}")
+        states = [self.research.get(record_id) for _, record_id in plan.get("records", [])]
+        left = [one for one in states if one.get("why")]
+        waiting = int(plan.get("waiting", 0))
+        if not left and not waiting:
+            return
+        lines = [f"Prospect research of {day}: {len(states)} companies, {len(left)} left out."]
+        for one in left:
+            again = "" if one["done"] else ". It will be tried again"
+            lines.append(f"  - {one['name']}: {one['why']}{again}")
+        if waiting:
+            lines.append(f"{waiting} more had to wait, the limit of the day is in the settings.")
+        text = escape("\n".join(lines))
+        self.deliveries.once(
+            f"prospects {day}", lambda: self.slack.post(self.settings.prospects_channel, text)
         )
 
     def support_results(self, scheduled_at: str) -> None:

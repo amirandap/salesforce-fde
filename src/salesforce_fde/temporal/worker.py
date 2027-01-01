@@ -37,10 +37,12 @@ _TABLES = {
     "SETTINGS_TABLE": {"scope": "S", "version": "N"},
     "PROPOSALS_TABLE": {"id": "S"},
     "DELIVERIES_TABLE": {"id": "S"},
+    "PROSPECTS_TABLE": {"id": "S"},
 }
 _SCHEDULES = {
     "pipeline-summary": ("0 * * * *", {"job": "pipeline_summary"}),
     "renewal-radar": ("0 * * * *", {"job": "renewal_radar"}),
+    "find-prospects": ("0 * * * *", {"job": "find_prospects"}),
     "support-results": ("0 * * * *", {"job": "support_results"}),
     "billing-check": ("0 * * * *", {"job": "billing_check"}),
     "find-meetings": ("*/15 * * * *", {"job": "find_meetings", "every_minutes": 15}),

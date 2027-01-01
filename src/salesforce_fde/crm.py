@@ -25,6 +25,13 @@ CONTRACT_FIELDS = (
 CASE_FIELDS = (
     "Id, CaseNumber, Subject, Description, Priority, IsClosed, OwnerId, Owner.Name, Account.Name"
 )
+PROSPECT_FIELDS = {
+    "Lead": "Id, Company, Website, Description, Country, City, NumberOfEmployees, CreatedDate",
+    "Account": (
+        "Id, Name, Website, Description, BillingCountry, BillingCity, NumberOfEmployees, "
+        "YearStarted, CreatedDate"
+    ),
+}
 TASK_FIELDS = "Id, Subject, Status, Priority, ActivityDate, Owner.Name"
 
 
@@ -47,6 +54,34 @@ def get_account(client: SalesforceClient, account_id: str) -> dict:
     if not found:
         raise ValueError(f"No account with Id {account_id}")
     return found[0]
+
+
+def list_prospects(client: SalesforceClient, tables: list[str], since: datetime) -> list[dict]:
+    """New leads and accounts that have a website, the oldest first."""
+    where = [f"CreatedDate >= {_moment(since)}", "Website != null"]
+    found = [record for table in tables for record in _prospects(client, table, where, None)]
+    return sorted(found, key=lambda record: (record["CreatedDate"], record["Id"]))
+
+
+def find_prospect(client: SalesforceClient, table: str, record_id: str) -> dict | None:
+    """A lead or an account. None when it was deleted, or the lead was converted."""
+    return next(iter(_prospects(client, table, [f"Id = {soql.record_id(record_id)}"], 1)), None)
+
+
+def prospects_with_site(client: SalesforceClient, site: str) -> list[dict]:
+    """The leads and accounts that mention a domain. The caller checks that it is the same."""
+    where = [f"Website LIKE {soql.contains(site)}"]
+    return [one for table in PROSPECT_FIELDS for one in _prospects(client, table, where, MAX_ROWS)]
+
+
+def _prospects(
+    client: SalesforceClient, table: str, where: list[str], limit: int | None
+) -> list[dict]:
+    """`Name` is always the one of the company. The name of a lead is of a person."""
+    if table == "Lead":
+        where = [*where, "IsConverted = false"]
+    rows = _select(client, PROSPECT_FIELDS[table], table, where, "CreatedDate ASC", limit)
+    return [{**row, "Table": table, "Name": row.get("Company") or row.get("Name")} for row in rows]
 
 
 def list_contacts(client: SalesforceClient, account_id: str, limit: int = 50) -> list[dict]:

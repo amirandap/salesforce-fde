@@ -7,7 +7,13 @@
       "Type": "Customer - Direct",
       "Website": "https://account1.example.com",
       "Owner.Name": "Dana Ruiz",
-      "LastActivityDate": "2026-12-22"
+      "LastActivityDate": "2026-12-22",
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     },
     {
       "Id": "001000000000002AAA",
@@ -16,7 +22,13 @@
       "Type": "Customer - Direct",
       "Website": "https://account2.example.com",
       "Owner.Name": "Marcus Lee",
-      "LastActivityDate": "2026-11-30"
+      "LastActivityDate": "2026-11-30",
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     },
     {
       "Id": "001000000000003AAA",
@@ -25,7 +37,13 @@
       "Type": "Prospect",
       "Website": "https://account3.example.com",
       "Owner.Name": "Dana Ruiz",
-      "LastActivityDate": null
+      "LastActivityDate": null,
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     },
     {
       "Id": "001000000000004AAA",
@@ -34,7 +52,13 @@
       "Type": "Prospect",
       "Website": "https://account4.example.com",
       "Owner.Name": "Priya Shah",
-      "LastActivityDate": "2026-12-19"
+      "LastActivityDate": "2026-12-19",
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     },
     {
       "Id": "001000000000005AAA",
@@ -43,7 +67,13 @@
       "Type": "Customer - Channel",
       "Website": "https://account5.example.com",
       "Owner.Name": "Marcus Lee",
-      "LastActivityDate": "2026-10-02"
+      "LastActivityDate": "2026-10-02",
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     },
     {
       "Id": "001000000000006AAA",
@@ -52,7 +82,13 @@
       "Type": "Customer - Direct",
       "Website": "https://account6.example.com",
       "Owner.Name": "Priya Shah",
-      "LastActivityDate": "2026-12-15"
+      "LastActivityDate": "2026-12-15",
+      "Description": null,
+      "BillingCountry": null,
+      "BillingCity": null,
+      "NumberOfEmployees": null,
+      "YearStarted": null,
+      "CreatedDate": "2026-01-10T10:00:00.000+0000"
     }
   ],
   "Contact": [
@@ -768,6 +804,74 @@
       "Incoming": false,
       "Status": "3",
       "MessageDate": "2026-11-02T14:00:00.000+0000"
+    }
+  ],
+  "Lead": [
+    {
+      "Id": "00Q000000000001AAA",
+      "Company": "Southgate Farms",
+      "Website": "www.southgate.example",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-21T10:00:00.000+0000",
+      "IsConverted": false
+    },
+    {
+      "Id": "00Q000000000002AAA",
+      "Company": "Southgate",
+      "Website": "https://southgate.example/home",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-22T10:00:00.000+0000",
+      "IsConverted": false
+    },
+    {
+      "Id": "00Q000000000003AAA",
+      "Company": "Northfield",
+      "Website": "https://northfield.example",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-23T10:00:00.000+0000",
+      "IsConverted": false
+    },
+    {
+      "Id": "00Q000000000004AAA",
+      "Company": "A page of its own",
+      "Website": "https://www.facebook.com/apage",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-24T10:00:00.000+0000",
+      "IsConverted": false
+    },
+    {
+      "Id": "00Q000000000005AAA",
+      "Company": "Northwind",
+      "Website": "account1.example.com",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-25T10:00:00.000+0000",
+      "IsConverted": false
+    },
+    {
+      "Id": "00Q000000000006AAA",
+      "Company": "Converted",
+      "Website": "https://converted.example",
+      "Description": null,
+      "Country": null,
+      "City": null,
+      "NumberOfEmployees": null,
+      "CreatedDate": "2026-12-26T10:00:00.000+0000",
+      "IsConverted": true
     }
   ]
 }

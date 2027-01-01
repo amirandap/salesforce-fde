@@ -90,6 +90,7 @@ locals {
     settings   = { keys = { partition = "scope", sort = "version", sort_type = "N" }, expires = "" }
     proposals  = { keys = { partition = "id" }, expires = "expires_at" }
     deliveries = { keys = { partition = "id" }, expires = "expires_at" }
+    prospects  = { keys = { partition = "id" }, expires = "expires_at" } # what was found about each company, and its score
     mail       = { keys = { partition = "id" }, expires = "expires_at" } # which emails were read, and how far in Gmail
   } : name => table if name != "mail" || local.mail }
 }
@@ -206,6 +207,11 @@ module "schedules" {
       expression = "cron(0 * * * ? *)"
       message    = jsonencode({ job = "renewal_radar" })
     }
+    find-prospects = {
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
+      message    = jsonencode({ job = "find_prospects" })
+    }
     support-results = {
       enabled    = true
       expression = "cron(0 * * * ? *)"
@@ -256,7 +262,7 @@ module "monitoring" {
     failed_queue = module.mail_queue[0].failed_name
     rule         = module.mail_intake[0].rule
   }
-  model_operations = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "support_email"]
+  model_operations = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "prospect_facts", "support_email"]
 
   functions = {
     for name, function in local.functions : name => {

@@ -9,10 +9,12 @@ from urllib.parse import parse_qs
 from botocore.exceptions import ClientError
 
 from .changes import FIELDS, Proposal
+from .prospects import NAMES
 from .slack import Slack, escape
 
 MOST_NOTE = 2_600  # characters, Slack shows 3,000 in a block
 MOST_QUOTED = 1_500
+MOST_SOURCES = 1_900  # the values to write go above them
 KEEP_DAYS = 90  # the archive in S3 keeps them longer
 ENDINGS = {
     "approved": "Approved, being applied",
@@ -158,10 +160,14 @@ def describe(proposal: Proposal, requester: str) -> str:
     lines = [f"*Change to {escape(title)}*"]
     for change in proposal["changes"]:
         before = "empty" if change["before"] in (None, "") else _value(change["before"])
-        name = FIELDS.get(change["field"], change["field"])
+        name = {**FIELDS, **NAMES}.get(change["field"], change["field"])
         lines.append(f"• {name}: {before} → {_value(change['after'])}")
     if "case" in proposal:
         lines.append(escape(proposal["case"]["comment"][:MOST_NOTE]))
+    if "prospect" in proposal:
+        # The lines are of a stranger, so each one is quoted.
+        said = "\n".join(f"> {escape(line)}" for line in proposal["prospect"]["lines"])
+        lines.append(said if len(said) <= MOST_SOURCES else f"{said[:MOST_SOURCES]}…\n(cut here)")
     lines += [f"Why: {escape(proposal['reason'])}", f"Asked by {escape(requester)}"]
     return "\n".join(lines)
 

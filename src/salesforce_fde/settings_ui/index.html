@@ -93,6 +93,34 @@
     <label>Language of the Salesforce Knowledge articles to use, like en_US. Empty to use none <input name="cases_articles" placeholder="en_US" autocomplete="off"></label>
   </fieldset>
   <fieldset>
+    <legend>Research of new companies</legend>
+    <label class="switch"><input type="checkbox" name="prospects_enabled"> Read the website of new leads and accounts, score how well each one fits and propose the fields that are empty</label>
+    <label>Channel for the ones with nothing to fill or that could not be read <input name="prospects_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label class="switch"><input type="checkbox" name="prospects_leads"> Leads</label>
+    <label class="switch"><input type="checkbox" name="prospects_accounts"> Accounts</label>
+    <div class="row">
+      <label>Hour <select name="prospects_hour"></select></label>
+      <label>Companies per day <input type="number" name="prospects_daily_limit" min="1" max="200"></label>
+    </div>
+    <div class="row">
+      <label>Days that a company counts as new <input type="number" name="prospects_window_days" min="2" max="60"></label>
+      <label>Pages to read of each site <input type="number" name="prospects_pages" min="1" max="8"></label>
+    </div>
+    <label>What a good customer does, one per line. Commas separate ways to say the same <textarea name="prospects_activities" data-lines rows="3" placeholder="irrigation, drip systems"></textarea></label>
+    <label>Countries, one per line with the ways to write each one. Empty means any <textarea name="prospects_countries" data-lines rows="2" placeholder="United States, USA"></textarea></label>
+    <label>Activities that make the score 0, one per line <textarea name="prospects_avoid" data-lines rows="2"></textarea></label>
+    <div class="row">
+      <label>Fewest employees <input type="number" name="prospects_fewest" min="1"></label>
+      <label>Most employees <input type="number" name="prospects_most" min="1"></label>
+    </div>
+    <div class="row">
+      <label>Points for the activity <input type="number" name="prospects_activity_points" min="0" max="100"></label>
+      <label>For the country <input type="number" name="prospects_country_points" min="0" max="100"></label>
+      <label>For the size <input type="number" name="prospects_size_points" min="0" max="100"></label>
+    </div>
+    <label>Domains that are never the site of the company, one per line <textarea name="prospects_shared_sites" rows="3"></textarea></label>
+  </fieldset>
+  <fieldset>
     <legend>Whether the drafts help</legend>
     <label class="switch"><input type="checkbox" name="results_enabled"> Post what became of the cases, with and without a draft, on the day and hour of the weekly reports</label>
     <label>Channel for these results <input name="results_channel" placeholder="C0123456789" autocomplete="off"></label>

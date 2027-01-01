@@ -12,7 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import billing, renewals, support_results
+from . import billing, prospects, renewals, support_results
 from .customer_email import ROUTES
 from .pipeline import Rules
 
@@ -25,6 +25,12 @@ MailRoute = Annotated[
 Domain = Annotated[str, Field(pattern=r"^(?i:[a-z0-9-]+(\.[a-z0-9-]+)+)$", max_length=253)]
 Address = Annotated[str, Field(pattern=r"^[^\s@=]+@[^\s@=]+$", max_length=320)]
 TopicLine = Annotated[str, Field(pattern=r"^[^>]{2,80}>[^>]{2,80}$")]
+Line = Annotated[str, Field(pattern=r"\w", max_length=200)]
+# Many companies write one of these as their website. None of them says anything about the company.
+_SHARED = (
+    "facebook.com instagram.com linkedin.com x.com youtube.com linktr.ee wa.me google.com "
+    "gmail.com outlook.com hotmail.com yahoo.com icloud.com"
+).split()
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _SLACK_ID = "Use the Slack id, like C0123456789 or U0123456789"
 _FORMS = {
@@ -33,6 +39,10 @@ _FORMS = {
     "mail_routes": "Write each one like this: sales@company.com = call_to_crm",
     "mail_domains": "Write only the domain, like customer.com",
     "billing_currency": "Use a code like USD",
+    "prospects_activities": "Write words, with commas between ways to say the same",
+    "prospects_countries": "Write words, with commas between ways to say the same",
+    "prospects_avoid": "Write words, with commas between ways to say the same",
+    "prospects_shared_sites": "Write only the domain, like facebook.com",
     "mail_own": "Write a whole address, like alerts@company.com",
 }
 
@@ -97,6 +107,24 @@ class Operating(BaseModel):
     results_case_cost: int | None = Field(None, ge=1, le=10_000)
     results_minimum: int = Field(30, ge=10, le=1000)
 
+    prospects_enabled: bool = False
+    prospects_channel: Channel | None = None
+    prospects_hour: int = Field(7, ge=0, le=23)
+    prospects_leads: bool = True
+    prospects_accounts: bool = True
+    prospects_daily_limit: int = Field(20, ge=1, le=200)
+    prospects_window_days: int = Field(14, ge=2, le=60)
+    prospects_pages: int = Field(4, ge=1, le=8)
+    prospects_activities: list[Line] = Field(default=[], max_length=50)
+    prospects_countries: list[Line] = Field(default=[], max_length=50)
+    prospects_avoid: list[Line] = Field(default=[], max_length=50)
+    prospects_fewest: int = Field(10, ge=1, le=1_000_000)
+    prospects_most: int = Field(500, ge=1, le=1_000_000)
+    prospects_activity_points: int = Field(50, ge=0, le=100)
+    prospects_country_points: int = Field(25, ge=0, le=100)
+    prospects_size_points: int = Field(25, ge=0, le=100)
+    prospects_shared_sites: list[Domain] = Field(default=_SHARED, max_length=200)
+
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
 
@@ -120,6 +148,26 @@ class Operating(BaseModel):
     @property
     def results_rules(self) -> support_results.Rules:
         return support_results.Rules(self.results_case_cost, self.results_minimum)
+
+    @property
+    def prospects_tables(self) -> list[str]:
+        wanted = {"Lead": self.prospects_leads, "Account": self.prospects_accounts}
+        return [table for table, chosen in wanted.items() if chosen]
+
+    @property
+    def prospects_rules(self) -> prospects.Rules:
+        return prospects.Rules(
+            tuple(self.prospects_activities),
+            tuple(self.prospects_countries),
+            tuple(self.prospects_avoid),
+            self.prospects_fewest,
+            self.prospects_most,
+            self.prospects_activity_points,
+            self.prospects_country_points,
+            self.prospects_size_points,
+            self.prospects_pages,
+            tuple(self.prospects_shared_sites),
+        )
 
     @property
     def offers(self) -> frozenset[str]:
@@ -154,17 +202,19 @@ def parse(values: dict) -> Operating:
     except ValidationError as error:
         raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    posting = "summary renewals billing briefs approvals emails cases results"
+    posting = "summary renewals billing briefs approvals emails cases results prospects"
     for name in posting.split():
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:
         problems["approvers"] = "Someone has to be able to approve"
-    for name in ("call_notes", "deal_notes", "emails", "cases"):
+    for name in ("call_notes", "deal_notes", "emails", "cases", "prospects"):
         if getattr(settings, f"{name}_enabled") and not settings.approvals_enabled:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
     if settings.cases_enabled and not settings.cases_topics:
         problems["cases_topics"] = "Write at least one topic and its queue"
+    if settings.prospects_enabled:
+        problems |= _prospects_problems(settings)
     if problem := _routes_problem(settings.mail_routes):
         problems["mail_routes"] = problem
     if settings.emails_activities_enabled and not settings.emails_enabled:
@@ -181,6 +231,20 @@ def parse(values: dict) -> Operating:
     if problems:
         raise InvalidSettings(problems)
     return settings
+
+
+def _prospects_problems(settings: Operating) -> dict[str, str]:
+    problems = {}
+    if not settings.prospects_activities:
+        problems["prospects_activities"] = "Write what a good customer does"
+    if not settings.prospects_tables:
+        problems["prospects_leads"] = "Pick leads, accounts or both"
+    if settings.prospects_fewest > settings.prospects_most:
+        problems["prospects_most"] = "It has to be at least the fewest employees"
+    country = settings.prospects_country_points if settings.prospects_countries else 0
+    if not (settings.prospects_activity_points or country or settings.prospects_size_points):
+        problems["prospects_activity_points"] = "Something has to be worth points"
+    return problems
 
 
 def _routes_problem(lines: list[str]) -> str | None:

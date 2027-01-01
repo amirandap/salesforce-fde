@@ -114,6 +114,17 @@ Notes can hold text that tries to give orders. The worst it can get is a proposa
 
 The model, its price and its effort are Terraform parameters. The default is Claude Opus 5.5 through the US profile.
 
+## Reading websites
+
+`web.py` is the only code that opens an address written by a stranger. A lead form can hold any, so:
+
+- it accepts https to a name, with the normal port and nothing else
+- it asks the DNS once, refuses when any of the answers is not public, and connects to the address it checked
+- it does not follow redirects. `website.py` checks each one as if it were new, and stops when it leaves the domain
+- it stops at 1 MB or 10 seconds for a page and 45 seconds for a site, counted by the clock and not by the last byte
+
+The function that reads websites can read Salesforce and has no credential to write.
+
 ## Receiving email
 
 1. SES checks the sender, leaves the email in a bucket and tells a topic, which fills a queue. For Gmail, a notice of Pub/Sub or a look every five minutes puts a message in the same queue.
