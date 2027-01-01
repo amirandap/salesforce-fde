@@ -12,7 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import billing, renewals
+from . import billing, renewals, support_results
 from .customer_email import ROUTES
 from .pipeline import Rules
 
@@ -92,6 +92,11 @@ class Operating(BaseModel):
     cases_topics: list[TopicLine] = Field(default=[], max_length=30)
     cases_articles: str | None = Field(None, pattern=r"^[a-z]{2,3}(_[A-Z]{2})?$")
 
+    results_enabled: bool = False
+    results_channel: Channel | None = None
+    results_case_cost: int | None = Field(None, ge=1, le=10_000)
+    results_minimum: int = Field(30, ge=10, le=1000)
+
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
 
@@ -111,6 +116,10 @@ class Operating(BaseModel):
             self.billing_grace_days,
             self.billing_look_back_days,
         )
+
+    @property
+    def results_rules(self) -> support_results.Rules:
+        return support_results.Rules(self.results_case_cost, self.results_minimum)
 
     @property
     def offers(self) -> frozenset[str]:
@@ -145,7 +154,8 @@ def parse(values: dict) -> Operating:
     except ValidationError as error:
         raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    for name in ("summary", "renewals", "billing", "briefs", "approvals", "emails", "cases"):
+    posting = "summary renewals billing briefs approvals emails cases results"
+    for name in posting.split():
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:

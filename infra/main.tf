@@ -206,6 +206,11 @@ module "schedules" {
       expression = "cron(0 * * * ? *)"
       message    = jsonencode({ job = "renewal_radar" })
     }
+    support-results = {
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
+      message    = jsonencode({ job = "support_results" })
+    }
     find-meetings = {
       enabled    = true
       expression = "cron(0/${var.look_for_meetings_every} * * * ? *)"

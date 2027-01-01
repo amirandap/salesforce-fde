@@ -50,7 +50,8 @@ class Cases(Org):
     def create(self, table, values):
         self.comments.append((table, values))
         self._db.execute(
-            'INSERT INTO "CaseComment" VALUES (?, ?, ?, ?, ?)',
+            'INSERT INTO "CaseComment" (Id, ParentId, CommentBody, IsPublished, CreatedDate)'
+            " VALUES (?, ?, ?, ?, ?)",
             (f"00a00000000009{len(self.comments)}AAA", *values.values(), "2026-12-28"),
         )
         if self.lost:

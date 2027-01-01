@@ -488,7 +488,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Harbor & Pine Hotels",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000002AAA",
@@ -504,7 +505,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Harbor & Pine Hotels",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000003AAA",
@@ -520,7 +522,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Northwind Freight",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": "2026-11-03T10:00:00.000+0000"
     },
     {
       "Id": "500000000000004AAA",
@@ -536,7 +539,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Harbor & Pine Hotels",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000005AAA",
@@ -552,7 +556,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "O'Dell Machining",
       "ContactId": "003000000000004AAA",
-      "Origin": "Email"
+      "Origin": "Email",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000006AAA",
@@ -568,7 +573,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Northwind Freight",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": "2026-10-06T12:00:00.000+0000"
     },
     {
       "Id": "500000000000007AAA",
@@ -584,7 +590,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Northwind Freight",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000008AAA",
@@ -600,7 +607,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "Northwind Freight",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     },
     {
       "Id": "500000000000009AAA",
@@ -616,7 +624,8 @@
       "Owner.Name": "Dana Ruiz",
       "Account.Name": "O'Dell Machining",
       "ContactId": null,
-      "Origin": "Web"
+      "Origin": "Web",
+      "ClosedDate": null
     }
   ],
   "OpportunityLineItem": [
@@ -672,14 +681,16 @@
       "ParentId": "500000000000006AAA",
       "CommentBody": "Choose the dates before exporting. Without dates the file comes out empty, and with more than 500 rows it is sent by email in parts.",
       "IsPublished": true,
-      "CreatedDate": "2026-10-06T10:00:00.000+0000"
+      "CreatedDate": "2026-10-06T10:00:00.000+0000",
+      "CreatedBy.UserType": "Standard"
     },
     {
       "Id": "00a000000000002AAA",
       "ParentId": "500000000000006AAA",
       "CommentBody": "Customer is often late paying",
       "IsPublished": false,
-      "CreatedDate": "2026-10-06T11:00:00.000+0000"
+      "CreatedDate": "2026-10-06T11:00:00.000+0000",
+      "CreatedBy.UserType": "Standard"
     }
   ],
   "Group": [
@@ -713,6 +724,50 @@
       "Summary": "Not reviewed",
       "PublishStatus": "Draft",
       "Language": "en_US"
+    }
+  ],
+  "CaseStatus": [
+    {
+      "Id": "01J000000000001AAA",
+      "ApiName": "New",
+      "MasterLabel": "New",
+      "IsClosed": false
+    },
+    {
+      "Id": "01J000000000002AAA",
+      "ApiName": "Working",
+      "MasterLabel": "Working",
+      "IsClosed": false
+    },
+    {
+      "Id": "01J000000000003AAA",
+      "ApiName": "Escalated",
+      "MasterLabel": "Escalated",
+      "IsClosed": false
+    },
+    {
+      "Id": "01J000000000004AAA",
+      "ApiName": "Closed",
+      "MasterLabel": "Closed",
+      "IsClosed": true
+    }
+  ],
+  "CaseHistory": [
+    {
+      "Id": "017000000000001AAA",
+      "CaseId": "500000000000006AAA",
+      "Field": "Status",
+      "OldValue": "New",
+      "NewValue": "Closed"
+    }
+  ],
+  "EmailMessage": [
+    {
+      "Id": "02s000000000001AAA",
+      "ParentId": "500000000000003AAA",
+      "Incoming": false,
+      "Status": "3",
+      "MessageDate": "2026-11-02T14:00:00.000+0000"
     }
   ]
 }

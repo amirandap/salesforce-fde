@@ -154,6 +154,7 @@ data "aws_iam_policy_document" "this" {
     sid = "AnswerTasksAndDeliverLogs"
     actions = [
       "cloudwatch:DescribeAlarms",
+      "cloudwatch:GetMetricStatistics",
       "dynamodb:ListStreams",
       "logs:CreateLogDelivery",
       "logs:DeleteLogDelivery",

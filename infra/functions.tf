@@ -125,10 +125,20 @@ locals {
         SF_SECRET_ARN    = local.secret_arns["salesforce-read"]
         SLACK_SECRET_ARN = local.secret_arns["slack"]
         DELIVERIES_TABLE = module.tables["deliveries"].name
+        PROPOSALS_TABLE  = module.tables["proposals"].name
         JOBS_QUEUE_URL   = module.jobs_queue.url
       })
       can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
+        # How each draft ended, and what the model cost. The action accepts no resource.
+        ReadDecisions = {
+          actions   = ["dynamodb:GetItem"]
+          resources = [module.tables["proposals"].arn]
+        }
+        ReadCosts = {
+          actions   = ["cloudwatch:GetMetricStatistics"]
+          resources = ["*"]
+        }
         RememberMessages = {
           actions   = ["dynamodb:DeleteItem", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
           resources = [module.tables["deliveries"].arn]
@@ -271,7 +281,7 @@ locals {
 }
 
 data "aws_iam_policy_document" "function" {
-  #checkov:skip=CKV_AWS_356:The two actions with a wildcard do not accept a resource, see above
+  #checkov:skip=CKV_AWS_356:The actions with a wildcard do not accept a resource, see above
   #checkov:skip=CKV_AWS_111:Same reason
   for_each = local.functions
 

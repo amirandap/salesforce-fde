@@ -3,6 +3,7 @@
 import json
 import os
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 import boto3
@@ -43,6 +44,23 @@ def with_secret(
 
 def operating_settings() -> SettingsTable:
     return SettingsTable(boto3.resource("dynamodb").Table(os.environ["SETTINGS_TABLE"]))
+
+
+def model_cost(operation: str, start: datetime, end: datetime) -> float | None:
+    """Dollars that one kind of call to the model took, or None when nothing was recorded."""
+    if not (namespace := os.environ.get("METRICS_NAMESPACE")):
+        return None
+    found = boto3.client("cloudwatch").get_metric_statistics(
+        Namespace=namespace,
+        MetricName="cost_usd",
+        Dimensions=[{"Name": "operation", "Value": f"model.{operation}"}],
+        StartTime=start,
+        EndTime=end,
+        Period=86400,
+        Statistics=["Sum"],
+    )
+    days = [point["Sum"] for point in found["Datapoints"]]
+    return round(sum(days), 2) if days else None
 
 
 def email_of(user: str) -> str:

@@ -163,6 +163,63 @@ def list_new_cases(client: SalesforceClient, start: datetime, end: datetime) -> 
     return [row["Id"] for row in _select(client, "Id", "Case", where, "CreatedDate ASC", None)]
 
 
+def list_cases(client: SalesforceClient, start: datetime, end: datetime) -> list[dict]:
+    """Every case created from `start` up to, not including, `end`, open or closed."""
+    where = [f"CreatedDate >= {_moment(start)}", f"CreatedDate < {_moment(end)}"]
+    fields = "Id, CreatedDate, ClosedDate, ContactId"
+    return _select(client, fields, "Case", where, "CreatedDate ASC", None)
+
+
+def first_answers(client: SalesforceClient, case_ids: list[str]) -> dict[str, datetime]:
+    """When each case got its first answer: an email we sent, or a comment of ours that the
+    customer can read."""
+    found: dict[str, datetime] = {}
+    sources = (
+        ("EmailMessage", "MessageDate", ["Incoming = false", "Status = '3'"]),  # 3 is sent
+        ("CaseComment", "CreatedDate", ["IsPublished = true", "CreatedBy.UserType = 'Standard'"]),
+    )
+    for table, when, where in sources:
+        for row in _of_many(client, f"ParentId, {when}", table, "ParentId", case_ids, where):
+            at = moment(row[when])
+            found[row["ParentId"]] = min(at, found.get(row["ParentId"], at))
+    return found
+
+
+def reopened_cases(client: SalesforceClient, case_ids: list[str]) -> set[str] | None:
+    """Cases whose status went from a closed one to an open one. None when Salesforce does not
+    keep that history."""
+    fields = "CaseId, OldValue, NewValue"
+    where = ["Field = 'Status'"]
+    changes = _of_many(client, fields, "CaseHistory", "CaseId", case_ids, where)
+    if case_ids and not changes:
+        return None
+    statuses = _select(client, "ApiName, MasterLabel", "CaseStatus", ["IsClosed = true"], "Id", 200)
+    closed = {name for status in statuses for name in (status["ApiName"], status["MasterLabel"])}
+    return {
+        change["CaseId"]
+        for change in changes
+        if change["OldValue"] in closed and change["NewValue"] not in closed
+    }
+
+
+def cases_of_contacts(
+    client: SalesforceClient, contact_ids: list[str], since: datetime
+) -> list[dict]:
+    where = [f"CreatedDate >= {_moment(since)}"]
+    return _of_many(client, "Id, ContactId, CreatedDate", "Case", "ContactId", contact_ids, where)
+
+
+def _of_many(
+    client: SalesforceClient, fields: str, table: str, parent: str, ids: list[str], where: list[str]
+) -> list[dict]:
+    """A query has a maximum length, so many parents take several."""
+    found = []
+    for start in range(0, len(ids), MAX_ROWS):
+        some = ", ".join(soql.record_id(one) for one in ids[start : start + MAX_ROWS])
+        found += _select(client, fields, table, [f"{parent} IN ({some})", *where], "Id ASC", None)
+    return found
+
+
 def get_case(client: SalesforceClient, case_id: str) -> dict:
     where = [f"Id = {soql.record_id(case_id)}"]
     found = _select(client, CASE_FIELDS, "Case", where, "Id ASC", 1)
@@ -255,6 +312,11 @@ def _ending(start: date, end: date) -> list[str]:
 
 # Salesforce keeps one more copy of the event for every person invited, marked IsChild.
 _REAL_MEETINGS = ("AccountId != null", "IsAllDayEvent = false", "IsChild = false")
+
+
+def moment(text: str) -> datetime:
+    """A time as Salesforce writes it, 2026-12-29T14:00:00.000+0000."""
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%f%z")
 
 
 def _moment(value: datetime) -> str:

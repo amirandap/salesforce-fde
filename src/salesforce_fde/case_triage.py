@@ -97,9 +97,8 @@ def propose(
         changes.append({"field": "Priority", "before": case["Priority"], "after": answer.priority})
     if case["OwnerId"] != queue["Id"]:
         changes.append({"field": "Owner", "before": case["Owner"], "after": queue["Name"]})
-    proposal_id = hashlib.sha256(f"case {case['Id']}".encode()).hexdigest()[:32]
     return {
-        "id": proposal_id,  # one for each case, so a repeated message proposes nothing new
+        "id": proposal_id(case["Id"]),
         "opportunity_id": case["Id"],
         "opportunity": f"case {case['CaseNumber']}, {case['Subject'] or 'no subject'}",
         "account": case["Account"],
@@ -110,7 +109,7 @@ def propose(
         "case": {
             "queue_id": queue["Id"],
             "owner_id": case["OwnerId"],
-            "comment": _comment(proposal_id, topic, _draft(answer, found, text), found, answer),
+            "comment": _comment(case["Id"], topic, _draft(answer, found, text), found, answer),
         },
     }
 
@@ -190,10 +189,8 @@ def _draft(answer: Sorted, found: dict[str, str], text: str) -> str:
     return answer.reply.strip()
 
 
-def _comment(
-    proposal_id: str, topic: Topic, draft: str, found: dict[str, str], answer: Sorted
-) -> str:
-    lines = [f"{_mark(proposal_id)}. Topic: {topic.name}."]
+def _comment(case_id: str, topic: Topic, draft: str, found: dict[str, str], answer: Sorted) -> str:
+    lines = [f"{_mark(proposal_id(case_id))}. Topic: {topic.name}."]
     if draft:
         names = [found[one].split("\n")[0] for one in answer.sources]
         lines += ["", "Draft of a reply, not sent:", draft, "", f"Based on: {'; '.join(names)}"]
@@ -202,8 +199,13 @@ def _comment(
     return "\n".join(lines)[:4000]
 
 
-def _mark(proposal_id: str) -> str:
-    return f"Triage {proposal_id[:12]}"
+def proposal_id(case_id: str) -> str:
+    """One for each case, so a repeated message proposes nothing new."""
+    return hashlib.sha256(f"case {case_id}".encode()).hexdigest()[:32]
+
+
+def _mark(proposal: str) -> str:
+    return f"Triage {proposal[:12]}"
 
 
 def _request(text: str, topics: list[Topic], found: dict[str, str]) -> str:

@@ -41,6 +41,7 @@ _TABLES = {
 _SCHEDULES = {
     "pipeline-summary": ("0 * * * *", {"job": "pipeline_summary"}),
     "renewal-radar": ("0 * * * *", {"job": "renewal_radar"}),
+    "support-results": ("0 * * * *", {"job": "support_results"}),
     "billing-check": ("0 * * * *", {"job": "billing_check"}),
     "find-meetings": ("*/15 * * * *", {"job": "find_meetings", "every_minutes": 15}),
     "find-cases": ("*/5 * * * *", {"job": "find_cases", "every_minutes": 5}),

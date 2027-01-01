@@ -63,6 +63,19 @@ def timed(service: str) -> Iterator[None]:
             record[f"{service}_ms"] = round(record.get(f"{service}_ms", 0) + _since(started), 1)
 
 
+def report(name: str, group: str, **numbers: float) -> None:
+    """Numbers that a report already told people, to draw them over time."""
+    if not (namespace := os.environ.get("METRICS_NAMESPACE")):
+        return
+    metrics = {
+        "Namespace": namespace,
+        "Dimensions": [["report", "group"]],
+        "Metrics": [{"Name": name, "Unit": "None"} for name in numbers],
+    }
+    about = {"Timestamp": int(time.time() * 1000), "CloudWatchMetrics": [metrics]}
+    print(json.dumps({"_aws": about, "report": name, "group": group, **numbers}), flush=True)
+
+
 def _since(started: float) -> float:
     return round((time.perf_counter() - started) * 1000, 1)
 

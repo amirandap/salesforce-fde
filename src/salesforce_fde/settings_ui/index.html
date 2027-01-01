@@ -93,6 +93,13 @@
     <label>Language of the Salesforce Knowledge articles to use, like en_US. Empty to use none <input name="cases_articles" placeholder="en_US" autocomplete="off"></label>
   </fieldset>
   <fieldset>
+    <legend>Whether the drafts help</legend>
+    <label class="switch"><input type="checkbox" name="results_enabled"> Post what became of the cases, with and without a draft, on the day and hour of the weekly reports</label>
+    <label>Channel for these results <input name="results_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>Dollars that a case costs when a person does all the work. Empty to show no savings <input type="number" name="results_case_cost" min="1" max="10000"></label>
+    <label>Cases needed in each group before savings are shown <input type="number" name="results_minimum" min="10" max="1000"></label>
+  </fieldset>
+  <fieldset>
     <legend>When a deal needs attention</legend>
     <label>Days without activity <input type="number" name="idle_days" min="1" max="365"></label>
     <label>Days before closing when a next step is required <input type="number" name="closing_days" min="1" max="365"></label>

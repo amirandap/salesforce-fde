@@ -1,6 +1,7 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
 pipeline_summary, renewal_radar   weekly reports. Called every hour, they work in the chosen one
+support_results                   what became of the cases, with and without a draft, weekly too
 billing_check                     signed deals against Stripe, every day at the chosen hour
 find_meetings, find_cases         look for what is new and queue one job for each
 meeting_brief                     what to know before a meeting
@@ -24,6 +25,7 @@ from . import (
     pipeline,
     questions,
     renewals,
+    support_results,
     telemetry,
 )
 from .client import SalesforceClient
@@ -49,11 +51,14 @@ class Jobs:
     model: Model | None = None
     salesforce_url: str = ""
     stripe: billing.Stripe | None = None
+    proposals: Callable[[str], dict] | None = None  # by id, with how each one ended
+    spent: Callable[[str, datetime, datetime], float | None] | None = None
 
     def run(self, message: dict) -> None:
         jobs = {
             "pipeline_summary": self.pipeline_summary,
             "renewal_radar": self.renewal_radar,
+            "support_results": self.support_results,
             "billing_check": self.billing_check,
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
@@ -89,6 +94,27 @@ class Jobs:
         self.deliveries.once(
             f"renewals {day}", lambda: self.slack.post(chosen.renewals_channel, text)
         )
+
+    def support_results(self, scheduled_at: str) -> None:
+        chosen = self.settings
+        day = self._report_day(scheduled_at)
+        if not chosen.results_enabled or not day:
+            return
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        start, end = support_results.period(now)
+        results = support_results.measure(
+            self.salesforce,
+            self.proposals,
+            self.spent("case_triage", start, end),
+            chosen.results_rules,
+            start,
+            end,
+        )
+        text = escape(support_results.summary(results))
+        if self.deliveries.once(
+            f"results {day}", lambda: self.slack.post(chosen.results_channel, text)
+        ):
+            support_results.record(results)
 
     def billing_check(self, scheduled_at: str) -> None:
         """Tells each gap once, and again when it changes or comes back."""

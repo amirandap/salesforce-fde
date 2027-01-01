@@ -329,6 +329,38 @@ resource "aws_cloudwatch_dashboard" "this" {
           }
         }),
         merge(local.wide, {
+          type = "text"
+          properties = {
+            markdown = join("\n", [
+              "## Do the drafts help?",
+              "The numbers of the weekly message in Slack. Each point is the week of cases that ended seven days before.",
+              "",
+              "- **Cases, closed, opened again:** from Salesforce. Opened again needs the field history of the case status.",
+              "- **First answer:** the first email or public comment of the team. It counts all hours, not only working ones.",
+              "- **Draft approved or rejected:** from the decisions in Slack.",
+              "",
+              "A case gets no draft when nothing answered before covers it, so the groups are not alike. A better number for one does not prove that the draft made it better.",
+            ])
+          }
+        }),
+        ], [
+        for title, metric in {
+          "Cases by group"                    = "cases"
+          "Opened again by group"             = "reopened"
+          "First answer by group, hours"      = "first_answer_hours"
+          "Same contact back within 72 hours" = "came_back"
+          } : merge(local.wide, {
+            properties = {
+              title   = title
+              region  = var.region
+              period  = 86400
+              start   = "-P84D"
+              end     = "P0D"
+              metrics = [[{ expression = "SEARCH('{${var.metrics_namespace},report,group} report=\"support_results\" MetricName=\"${metric}\"', 'Maximum', 86400)" }]]
+            }
+        })
+        ], [
+        merge(local.wide, {
           type = "log"
           properties = {
             title  = "Latest errors"

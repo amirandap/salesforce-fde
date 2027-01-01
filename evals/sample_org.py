@@ -51,11 +51,8 @@ def _to_sql(rest: str) -> str:
 
 
 def _plain(sql: str) -> str:
-    sql = (
-        sql.replace("!= null", "IS NOT NULL")
-        .replace("= null", "IS NULL")
-        .replace("Owner.Name", '"Owner.Name"')
-    )
+    sql = sql.replace("!= null", "IS NOT NULL").replace("= null", "IS NULL")
+    sql = re.sub(r"\b([A-Z]\w*\.[A-Z]\w*)\b", r'"\1"', sql)
     # Records carry times the way the API returns them, 2026-12-29T14:00:00.000+0000.
     return _DATE.sub(lambda m: f"'{m[0].replace('Z', '.000+0000')}'", sql)
 

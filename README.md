@@ -22,6 +22,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
 | Renewal Radar | Contracts that end soon and what puts each one at risk, every week in Slack | Done |
 | Billing check | Won deals that Stripe does not bill, or bills for another amount | Done |
+| Support results | What became of the cases each week, with and without a draft | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
 | Settings page | Channels, approvers, times and limits, with history | Done |
@@ -185,6 +186,22 @@ A price by usage or by tiers, and a discount in Stripe, are reported as somethin
 Two things have to be true: each subscription carries the Salesforce id of its deal in `metadata.opportunity_id`, and the amount of a deal is for a year.
 
 It only reads. Create a [restricted key](https://docs.stripe.com/keys/restricted-api-keys) in Stripe with read access to subscriptions and nothing else. A secret key is refused, because it could also charge. Set `stripe = true` in the file of the environment, fill the `stripe` secret with `{"key": "rk_..."}` and turn it on in the settings page.
+
+## Support results
+
+Each week it posts what became of the cases that Case Triage saw, in groups: draft approved, draft rejected, draft not used and no draft. For each group it gives the cases, the median time to the first answer, how many were opened again and how many people came back with another case within 72 hours. It also gives drafts approved and rejected by topic, and what the model cost.
+
+| Number | Where it comes from |
+|---|---|
+| Cases, closed, came back | Cases in Salesforce, by contact |
+| Opened again | The history of the case status. Without field history it says so, instead of zero |
+| First answer | The first email sent or public comment of the team. All hours count, not only working ones |
+| Approved and rejected | The decisions in Slack |
+| Cost of the model | The metrics of this project |
+
+It looks at a week that ended seven days before, so a case had time to come back.
+
+What it cannot say is that the draft caused the difference. A case gets no draft when nothing answered before covers it, and those are often the hard ones. Savings show only when the team has written what a case costs and there are at least 30 cases with an approved draft and 30 without one. Even then it is the most it could be: as if each draft had replaced all the work of a person.
 
 ## In Slack
 

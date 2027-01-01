@@ -11,7 +11,8 @@ import boto3
 from mangum import Mangum
 
 from . import telemetry
-from .aws import operating_settings, with_secret
+from .approvals import Proposals
+from .aws import model_cost, operating_settings, with_secret
 from .billing import Stripe
 from .cli import connect
 from .deliveries import Deliveries
@@ -82,8 +83,27 @@ def jobs(event: dict, context: Any) -> None:
     if chosen.billing_enabled and {"STRIPE_SECRET_ARN", "STRIPE_KEY"} & os.environ.keys():
         stripe = Stripe.from_env(with_secret(os.environ, source="STRIPE_SECRET_ARN"))
     url = os.environ.get("SF_DOMAIN", "")
-    worker = Jobs(connect(), slack, chosen, runs.enqueue, deliveries, workflow, model, url, stripe)
+    worker = Jobs(
+        connect(),
+        slack,
+        chosen,
+        runs.enqueue,
+        deliveries,
+        workflow,
+        model,
+        url,
+        stripe,
+        _proposal,
+        model_cost,
+    )
     for record in event["Records"]:
         message = json.loads(record["body"])
         with telemetry.operation(f"job.{message.get('job')}"):
             worker.run(message)
+
+
+def _proposal(proposal_id: str) -> dict:
+    """A proposal and how it ended. They are kept for longer than the reports look back."""
+    table = boto3.resource("dynamodb").Table(os.environ["PROPOSALS_TABLE"])
+    item = Proposals(table).get(proposal_id)
+    return {**item, "proposal": json.loads(item["proposal"])} if item else {}
