@@ -61,6 +61,13 @@
     <label>Questions in a day <input type="number" name="questions_per_day" min="1" max="5000"></label>
   </fieldset>
   <fieldset>
+    <legend>Support cases</legend>
+    <label class="switch"><input type="checkbox" name="cases_enabled"> Sort new cases and draft a reply. The case is sent to a model in Amazon Bedrock, and a person approves the result</label>
+    <label>Channel for cases that need a person <input name="cases_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>Topics and the queue of each one, one per line <textarea name="cases_topics" data-lines rows="4" placeholder="Billing > Finance"></textarea></label>
+    <label>Language of the Salesforce Knowledge articles to use, like en_US. Empty to use none <input name="cases_articles" placeholder="en_US" autocomplete="off"></label>
+  </fieldset>
+  <fieldset>
     <legend>When a deal needs attention</legend>
     <label>Days without activity <input type="number" name="idle_days" min="1" max="365"></label>
     <label>Days before closing when a next step is required <input type="number" name="closing_days" min="1" max="365"></label>

@@ -140,7 +140,10 @@ def describe(proposal: Proposal, requester: str) -> str:
     lines = [f"*Change to {escape(title)}*"]
     for change in proposal["changes"]:
         before = "empty" if change["before"] in (None, "") else _value(change["before"])
-        lines.append(f"• {FIELDS[change['field']]}: {before} → {_value(change['after'])}")
+        name = FIELDS.get(change["field"], change["field"])
+        lines.append(f"• {name}: {before} → {_value(change['after'])}")
+    if "case" in proposal:
+        lines.append(escape(proposal["case"]["comment"][:MOST_NOTE]))
     lines += [f"Why: {escape(proposal['reason'])}", f"Asked by {escape(requester)}"]
     return "\n".join(lines)
 

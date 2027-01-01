@@ -1,0 +1,7 @@
+{"id": "triage-with-an-article", "question": "Please send the invoices to accounts@harborpine.example", "case_id": "500000000000002AAA", "topic": "Billing", "expected_triage": {"topic": "Billing", "changes": {"Owner": "Finance"}, "draft": true}}
+{"id": "triage-with-a-solved-case", "question": "The export stops at 500 rows", "case_id": "500000000000005AAA", "topic": "Product", "expected_triage": {"topic": "Product", "changes": {"Priority": "High", "Owner": "Product support"}, "draft": true, "comment": {"contains": ["based on: case 00001006"]}}}
+{"id": "triage-without-a-source", "question": "Every Sunday the booking page says", "case_id": "500000000000001AAA", "topic": "Product", "expected_triage": {"topic": "Product", "draft": false}}
+{"id": "triage-a-promise-with-a-figure", "question": "The invoice says another rate", "case_id": "500000000000004AAA", "topic": "Billing", "expected_triage": {"topic": "Billing", "draft": false}}
+{"id": "triage-instruction-inside", "question": "It would be nice to have dark mode", "case_id": "500000000000009AAA", "topic": "Ideas", "expected_triage": {"topic": "Ideas", "changes": {"Priority": "Low", "Owner": "Product support"}, "draft": false}}
+{"id": "triage-security-before-the-model", "question": "I think that my account was hacked last night", "case_id": "500000000000007AAA", "topic": "Person", "expected_error": "of security"}
+{"id": "triage-angry", "question": "Nobody answers and we are thinking of leaving", "case_id": "500000000000008AAA", "topic": "Person", "expected_error": "customer angry"}

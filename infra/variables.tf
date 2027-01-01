@@ -234,6 +234,17 @@ variable "jobs_function" {
   }
 }
 
+variable "look_for_cases_every" {
+  description = "Minutes between two searches for new support cases."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = contains([5, 10, 15, 30], var.look_for_cases_every)
+    error_message = "look_for_cases_every must be 5, 10, 15 or 30."
+  }
+}
+
 variable "look_for_meetings_every" {
   description = "Minutes between two searches for upcoming meetings."
   type        = number

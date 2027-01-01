@@ -1,10 +1,11 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
-`pipeline_summary` posts Pipeline Watch and `renewal_radar` the contracts at risk. Both are called
-every hour and work in the one the team chose. `find_meetings` looks for meetings about to start
-and queues a `meeting_brief` for each one, so one that fails is retried alone. `customer_email`
-comes from the intake of email, and ends as a proposed change or in the hands of a person.
-`question` comes from Slack and is answered in its thread.
+pipeline_summary, renewal_radar   weekly reports. Called every hour, they work in the chosen one
+find_meetings, find_cases         look for what is new and queue one job for each
+meeting_brief                     what to know before a meeting
+case_triage                       a support case to a proposal, or to a person
+customer_email                    an email to a proposed change, or to a person
+question                          a question in Slack, answered in its thread
 """
 
 from collections.abc import Callable
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import briefs, crm, customer_email, pipeline, questions, renewals, telemetry
+from . import briefs, case_triage, crm, customer_email, pipeline, questions, renewals, telemetry
 from .changes import Workflow
 from .client import SalesforceClient
 from .deliveries import Deliveries
@@ -43,6 +44,8 @@ class Jobs:
             "meeting_brief": self.meeting_brief,
             "customer_email": self.customer_email,
             "question": self.question,
+            "find_cases": self.find_cases,
+            "case_triage": self.case_triage,
         }
         arguments = dict(message)
         name = arguments.pop("job", None)
@@ -123,6 +126,31 @@ class Jobs:
             )
             return
         self.workflow.start(proposal)
+
+    def find_cases(self, scheduled_at: str, every_minutes: int) -> None:
+        if not self.settings.cases_enabled:
+            return
+        end = datetime.fromisoformat(scheduled_at)
+        start = end - timedelta(minutes=every_minutes)
+        for case_id in crm.list_new_cases(self.salesforce, start, end):
+            self.enqueue({"job": "case_triage", "case_id": case_id}, case_id)
+
+    def case_triage(self, case_id: str) -> None:
+        chosen, key = self.settings, f"case {case_id}"
+        if not chosen.cases_enabled or self.deliveries.has(key):
+            return
+        topics = [case_triage.Topic.read(line) for line in chosen.cases_topics]
+        try:
+            proposal = case_triage.propose(
+                self.salesforce, self.model, case_id, topics, chosen.cases_articles
+            )
+        except case_triage.NeedsPerson as problem:
+            text = f"*A case needs a person*: <{self.salesforce_url}/{case_id}|open it>\n{problem}"
+            self.deliveries.once(key, lambda: self.slack.post(chosen.cases_channel, text))
+            return
+        if proposal:
+            self.workflow.start(proposal)
+        self.deliveries.once(key, lambda: None)
 
     def question(self, event: str, channel: str, user: str, thread: str, text: str) -> None:
         chosen = self.settings

@@ -28,7 +28,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Customer email | Turns an email of a customer into a proposed update, or hands it to a person | Done, needs an intake |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Done |
 | Ask Your CRM | Questions in Slack, answered with links to the records | Done |
-| Case Triage | Classifies support cases and drafts the reply | Planned |
+| Case Triage | Sorts new support cases and drafts the reply, for a person to approve | Done |
 
 All of them sit on one MCP server, so any MCP client can use them.
 
@@ -152,6 +152,16 @@ Meetings are Salesforce events related to an account. All-day events are left ou
 
 The Slack app needs the bot scopes `chat:write`, `users:read` and `users:read.email`, and has to be in the channel. For approvals, turn on interactivity and use the `slack_actions_url` output as its request URL.
 
+## Case Triage
+
+Every few minutes it looks for new cases, Email-to-Case included. For each one it proposes a topic, a priority and a queue, and writes the draft of a reply. The draft needs a source: what was answered in a closed case, or a Knowledge article. Without one there is no draft, and the same goes for a figure that the source does not have.
+
+A person approves it in Slack. Then the case changes, and the draft stays in it as a private comment. Nothing goes to the customer from here. What sounds like security, a legal threat or an angry customer goes straight to a person, and for the clearest words of the first two no model reads the case.
+
+An administrator writes the topics and the queue of each one. The evals print how many cases are right in each topic, and the dashboard counts the drafts approved and rejected by version of the prompt. A draft cannot be edited in Slack, so approved means approved as it was.
+
+The reading user needs access to cases, their comments, queues and, if used, Knowledge. The writing user edits cases and adds comments.
+
 ## Ask Your CRM
 
 Mention the app in a channel, or write to it, and it answers in the thread. It uses the same tools as any assistant, so no query is written by a model. Before anyone reads the answer, code checks that every record in it came from a tool and that every figure did too. Each record is a link to Salesforce. When it cannot answer, or the question can mean two things, it says so.
@@ -180,7 +190,7 @@ python -m evals.run
 
 The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool and every prompt needs at least one or the tests fail.
 
-Five suites need a model: `call_notes` reads notes, `customer_email` reads emails, `deal_note` writes the opening of a note, `crm_question` answers questions and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
+Six suites need a model: `call_notes` reads notes, `customer_email` reads emails, `deal_note` writes the opening of a note, `crm_question` answers questions, `case_triage` sorts cases and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
 
 ```bash
 export MODEL_ID=us.anthropic.claude-opus-5-5 MODEL_INPUT_PRICE=4.4 MODEL_OUTPUT_PRICE=22
@@ -220,7 +230,7 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can edit opportunities and add notes to them.
+Create the rest and fill the four secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can also edit opportunities and cases, and add notes and comments to them.
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars

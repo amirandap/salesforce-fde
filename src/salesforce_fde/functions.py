@@ -89,7 +89,7 @@ def jobs(event: dict, context: Any) -> None:
     if chosen.approvals_enabled:
         arn = os.environ["CHANGES_WORKFLOW_ARN"]
         workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
-    if chosen.emails_enabled or chosen.questions_enabled:
+    if chosen.emails_enabled or chosen.questions_enabled or chosen.cases_enabled:
         model = Bedrock.from_env(os.environ)
     url = os.environ.get("SF_DOMAIN", "")
     worker = Jobs(connect(), slack, chosen, enqueue, deliveries, workflow, model, url)

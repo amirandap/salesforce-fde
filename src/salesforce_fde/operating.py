@@ -17,9 +17,12 @@ from .pipeline import Rules
 
 Channel = Annotated[str, Field(pattern=r"^[CG][A-Z0-9]{8,}$")]
 Person = Annotated[str, Field(pattern=r"^[UW][A-Z0-9]{8,}$")]
+TopicLine = Annotated[str, Field(pattern=r"^[^>]{2,80}>[^>]{2,80}$")]
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_HINTS = {
-    "string_pattern_mismatch": "Use the Slack id, like C0123456789 or U0123456789",
+_SLACK_ID = "Use the Slack id, like C0123456789 or U0123456789"
+_FORMS = {
+    "cases_topics": "Write each one like this: Billing > Name of the queue",
+    "cases_articles": "Use a code like en_US",
 }
 
 
@@ -60,6 +63,11 @@ class Operating(BaseModel):
     questions_people: list[Person] = Field(default=[], max_length=200)
     questions_per_person: int = Field(20, ge=1, le=500)
     questions_per_day: int = Field(200, ge=1, le=5000)
+
+    cases_enabled: bool = False
+    cases_channel: Channel | None = None
+    cases_topics: list[TopicLine] = Field(default=[], max_length=30)
+    cases_articles: str | None = Field(None, pattern=r"^[a-z]{2,3}(_[A-Z]{2})?$")
 
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
@@ -103,18 +111,18 @@ def parse(values: dict) -> Operating:
     try:
         settings = Operating(**values)
     except ValidationError as error:
-        raise InvalidSettings(
-            {str(e["loc"][0]): _HINTS.get(e["type"], e["msg"]) for e in error.errors()}
-        ) from None
+        raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    for name in ("summary", "renewals", "briefs", "approvals", "emails"):
+    for name in ("summary", "renewals", "briefs", "approvals", "emails", "cases"):
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:
         problems["approvers"] = "Someone has to be able to approve"
-    for name in ("call_notes", "deal_notes", "emails"):
+    for name in ("call_notes", "deal_notes", "emails", "cases"):
         if getattr(settings, f"{name}_enabled") and not settings.approvals_enabled:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
+    if settings.cases_enabled and not settings.cases_topics:
+        problems["cases_topics"] = "Write at least one topic and its queue"
     if settings.questions_enabled and not (
         settings.questions_channels or settings.questions_people
     ):
@@ -127,6 +135,12 @@ def parse(values: dict) -> Operating:
     if problems:
         raise InvalidSettings(problems)
     return settings
+
+
+def _hint(error: Any) -> str:
+    if error["type"] != "string_pattern_mismatch":
+        return error["msg"]
+    return _FORMS.get(error["loc"][0], _SLACK_ID)
 
 
 class SettingsTable:

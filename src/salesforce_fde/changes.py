@@ -29,6 +29,12 @@ class Note(TypedDict):
     seen: str
 
 
+class CaseWork(TypedDict):
+    queue_id: str
+    owner_id: str
+    comment: str
+
+
 class Proposal(TypedDict):
     id: str
     opportunity_id: str
@@ -41,6 +47,7 @@ class Proposal(TypedDict):
     amount: NotRequired[float | None]  # of the deal, to know who can approve it
     discount: NotRequired[float | None]
     note: NotRequired[Note]  # to save a note instead of changing fields
+    case: NotRequired[CaseWork]  # when it is about a case, and opportunity_id is its Id
 
 
 def propose(

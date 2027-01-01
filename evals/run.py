@@ -26,7 +26,15 @@ from jsonschema import ValidationError, validate
 from mcp import Client
 from mcp.server import MCPServer
 
-from salesforce_fde import call_notes, crm, customer_email, prompts, questions, telemetry
+from salesforce_fde import (
+    call_notes,
+    case_triage,
+    crm,
+    customer_email,
+    prompts,
+    questions,
+    telemetry,
+)
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
@@ -180,6 +188,43 @@ def run_question(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
     }
 
 
+TOPICS = ("Billing > Finance", "Product > Product support", "Ideas > Product support")
+
+
+def run_triage(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
+    """What a support case becomes: its topic, its changes, and whether it has a draft."""
+    started = time.perf_counter()
+    error, returned = None, {}
+    topics = [case_triage.Topic.read(line) for line in TOPICS]
+    try:
+        found = case_triage.propose(org, model, case["case_id"], topics, "en_US")
+        comment = found["case"]["comment"]
+        returned = {
+            "topic": found["reason"].split(":")[0],
+            "changes": {change["field"]: change["after"] for change in found["changes"]},
+            "draft": "Draft of a reply" in comment,
+            "comment": comment,
+        }
+    except (LookupError, case_triage.NeedsPerson) as problem:
+        error = str(problem)
+    expected = case.get("expected_error") or case["expected_triage"]
+    passed = (
+        error is not None and expected in error
+        if "expected_error" in case
+        else error is None and all(_same(returned[k], v) for k, v in expected.items())
+    )
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "topic": case.get("topic"),
+        "passed": passed,
+        "expected": expected,
+        "returned": returned,
+        "error": error,
+        "duration_ms": _since(started),
+    }
+
+
 def _same(returned: object, expected: object) -> bool:
     """A free text field is right when it contains the words of the case."""
     if isinstance(expected, dict) and "contains" in expected:
@@ -237,6 +282,8 @@ async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> li
                     result = run_email(org, model, case)
                 elif case["suite"] == "crm_question":
                     result = await asyncio.to_thread(run_question, org, model, case)
+                elif case["suite"] == "case_triage":
+                    result = run_triage(org, model, case)
                 else:
                     result = await run_case(client, case)
                 results.append(result | _model_run(records))
@@ -290,6 +337,9 @@ def main(argv: list[str] | None = None) -> int:
         if not result["passed"]:
             print(f"      expected {result['expected']}")
             print(f"      returned {result['error'] or result['returned']}")
+    for topic in sorted({result["topic"] for result in results if result.get("topic")}):
+        right = [result["passed"] for result in results if result.get("topic") == topic]
+        print(f"topic {topic}: {sum(right)} of {len(right)}")
     passed = sum(result["passed"] for result in results)
     print(f"{passed} of {len(results)} passed")
 

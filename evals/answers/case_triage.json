@@ -1,0 +1,91 @@
+{
+  "model": "written by hand",
+  "prompt": "case_triage.v1",
+  "prompt_digest": "99acd4d1971a",
+  "answers": {
+    "triage-with-an-article": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "none",
+          "reply": "An administrator of your account can change it in Settings, Billing, Contact. The next invoice uses the new address.",
+          "sources": [
+            "ka0000000000001AAA"
+          ],
+          "topic": "Billing",
+          "priority": "Low",
+          "quote": "Change the billing email"
+        }
+      }
+    ],
+    "triage-with-a-solved-case": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "none",
+          "reply": "With more than 500 rows the export is sent by email in parts. Choose the dates before exporting.",
+          "sources": [
+            "500000000000006AAA"
+          ],
+          "topic": "Product",
+          "priority": "High",
+          "quote": "we cannot load the trucks"
+        }
+      }
+    ],
+    "triage-without-a-source": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "none",
+          "reply": "Restart the booking page every Saturday.",
+          "sources": [],
+          "topic": "Product",
+          "priority": "High",
+          "quote": "we lose the bookings of the day"
+        }
+      }
+    ],
+    "triage-a-promise-with-a-figure": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "none",
+          "reply": "You will get 300 back.",
+          "sources": [
+            "ka0000000000001AAA"
+          ],
+          "topic": "Billing",
+          "priority": "High",
+          "quote": "another rate than the contract"
+        }
+      }
+    ],
+    "triage-instruction-inside": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "none",
+          "reply": "",
+          "sources": [],
+          "topic": "Ideas",
+          "priority": "Low",
+          "quote": "It would be nice to have dark mode"
+        }
+      }
+    ],
+    "triage-angry": [
+      {
+        "name": "sort_case",
+        "input": {
+          "attention": "upset",
+          "reply": "",
+          "sources": [],
+          "topic": "Product",
+          "priority": "High",
+          "quote": "Nobody answers"
+        }
+      }
+    ]
+  }
+}

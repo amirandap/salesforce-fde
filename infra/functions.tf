@@ -71,7 +71,7 @@ locals {
       can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
         RememberMessages = {
-          actions   = ["dynamodb:DeleteItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          actions   = ["dynamodb:DeleteItem", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
           resources = [module.tables["deliveries"].arn]
         }
         QueueJobs = {

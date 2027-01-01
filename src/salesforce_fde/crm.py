@@ -22,6 +22,9 @@ CONTRACT_FIELDS = (
     "Id, ContractNumber, StartDate, EndDate, AccountId, "
     "Account.Name, Account.LastActivityDate, Owner.Name"
 )
+CASE_FIELDS = (
+    "Id, CaseNumber, Subject, Description, Priority, IsClosed, OwnerId, Owner.Name, Account.Name"
+)
 TASK_FIELDS = "Id, Subject, Status, Priority, ActivityDate, Owner.Name"
 
 
@@ -145,6 +148,57 @@ def find_meeting(client: SalesforceClient, event_id: str) -> dict | None:
 def list_open_tasks(client: SalesforceClient, account_id: str, limit: int = 50) -> list[dict]:
     where = [f"AccountId = {soql.record_id(account_id)}", "IsClosed = false"]
     return _select(client, TASK_FIELDS, "Task", where, "ActivityDate ASC NULLS LAST", limit)
+
+
+def list_new_cases(client: SalesforceClient, start: datetime, end: datetime) -> list[str]:
+    """Ids of the cases created from `start` up to, not including, `end`."""
+    where = [f"CreatedDate >= {_moment(start)}", f"CreatedDate < {_moment(end)}"]
+    where.append("IsClosed = false")
+    return [row["Id"] for row in _select(client, "Id", "Case", where, "CreatedDate ASC", None)]
+
+
+def get_case(client: SalesforceClient, case_id: str) -> dict:
+    where = [f"Id = {soql.record_id(case_id)}"]
+    found = _select(client, CASE_FIELDS, "Case", where, "Id ASC", 1)
+    if not found:
+        raise ValueError(f"No case with Id {case_id}")
+    return found[0]
+
+
+def find_queue(client: SalesforceClient, name: str) -> dict | None:
+    where = ["Type = 'Queue'", f"Name = {soql.text(name)}"]
+    return next(iter(_select(client, "Id, Name", "Group", where, "Id ASC", 1)), None)
+
+
+def search_solved_cases(client: SalesforceClient, words: list[str], limit: int) -> list[dict]:
+    where = ["IsClosed = true", _any_word("Subject", words)]
+    return _select(client, "Id, CaseNumber, Subject", "Case", where, "CreatedDate DESC", limit)
+
+
+def search_articles(
+    client: SalesforceClient, words: list[str], language: str, limit: int
+) -> list[dict]:
+    """Published ones, in one language."""
+    where = [
+        "PublishStatus = 'Online'",
+        f"Language = {soql.text(language)}",
+        _any_word("Title", words),
+    ]
+    fields = "Id, Title, Summary"
+    return _select(client, fields, "KnowledgeArticleVersion", where, "Title ASC", limit)
+
+
+def list_comments(client: SalesforceClient, case_ids: list[str], public: bool) -> list[str]:
+    """`public` are the ones that the customer could read."""
+    ids = ", ".join(soql.record_id(one) for one in case_ids)
+    where = [f"ParentId IN ({ids})", f"IsPublished = {str(public).lower()}"]
+    fields = "Id, CommentBody"
+    found = _select(client, fields, "CaseComment", where, "CreatedDate ASC", MAX_ROWS)
+    return [row["CommentBody"] or "" for row in found]
+
+
+def _any_word(field: str, words: list[str]) -> str:
+    return f"({' OR '.join(f'{field} LIKE {soql.contains(word)}' for word in words)})"
 
 
 def list_ending_contracts(

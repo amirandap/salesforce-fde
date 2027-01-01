@@ -86,7 +86,7 @@ def propose(
         try:
             if found.field in values:
                 raise ValueError("there is more than one value")
-            if _plain(found.quote) not in _plain(notes):
+            if plain(found.quote) not in plain(notes):
                 raise ValueError(f"the quote is not in the {kind.name}")
             value = _value(found, stages)
         except ValueError as problem:
@@ -166,7 +166,7 @@ def amounts(text: str) -> set[float]:
     }
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Spacing, case and curly quotes are not a difference."""
     text = text.translate({0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"'})
     return " ".join(text.split()).casefold()

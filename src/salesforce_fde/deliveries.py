@@ -30,6 +30,9 @@ class Deliveries:
         )
         return int(counted["Attributes"]["times"])
 
+    def has(self, key: str) -> bool:
+        return "Item" in self._table.get_item(Key={"id": key}, ConsistentRead=True)
+
     def once(self, key: str, send: Callable[[], Any]) -> bool:
         """Returns False when it was already sent."""
         item = {"id": key, "expires_at": int(time.time()) + KEEP_DAYS * 86400}

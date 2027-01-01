@@ -17,7 +17,7 @@ import httpx
 from boto3.dynamodb.types import TypeDeserializer
 from botocore.exceptions import ClientError
 
-from . import changes, deal_desk, telemetry
+from . import case_triage, changes, deal_desk, telemetry
 from .approvals import AlreadyDecided, Proposals, ask, read_click, report
 from .aws import email_of, operating_settings, with_secret
 from .client import SalesforceClient
@@ -111,7 +111,11 @@ def writer(event: dict, context: Any) -> dict:
             raise PermissionError("This proposal is not approved")
         client = SalesforceClient.from_settings(lambda: Settings.from_env(with_secret(os.environ)))
         proposal = json.loads(item["proposal"])
-        write = deal_desk.save if "note" in proposal else changes.apply
+        write = changes.apply
+        if "note" in proposal:
+            write = deal_desk.save
+        elif "case" in proposal:
+            write = case_triage.save
         status, detail = write(client, proposal)
         store.finish(event["id"], status, detail)
         record["result"] = status

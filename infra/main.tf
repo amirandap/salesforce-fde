@@ -201,6 +201,11 @@ module "schedules" {
       expression = "cron(0/${var.look_for_meetings_every} * * * ? *)"
       message    = jsonencode({ job = "find_meetings", every_minutes = var.look_for_meetings_every })
     }
+    find-cases = {
+      enabled    = true
+      expression = "cron(0/${var.look_for_cases_every} * * * ? *)"
+      message    = jsonencode({ job = "find_cases", every_minutes = var.look_for_cases_every })
+    }
   }
 }
 
