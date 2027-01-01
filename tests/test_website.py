@@ -49,6 +49,9 @@ def test_only_plain_https_to_a_name(url, monkeypatch):
     assert not caught.value.again
 
 
+CONNECT = socket.create_connection  # the real one, also for a second server
+
+
 @contextmanager
 def server(monkeypatch, respond, addresses=("93.184.215.14",)):
     """The real client against a local server. Only the encryption and the last jump are not
@@ -66,11 +69,11 @@ def server(monkeypatch, respond, addresses=("93.184.215.14",)):
 
     listener = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=listener.serve_forever, args=(0.05,), daemon=True).start()
-    reached, connect = [], socket.create_connection
+    reached = []
 
     def local(address, timeout=None):
         reached.append(address)
-        return connect(listener.server_address, timeout)
+        return CONNECT(listener.server_address, timeout)
 
     monkeypatch.setattr(web_module, "_resolve", lambda host: list(addresses))
     monkeypatch.setattr(web_module.socket, "create_connection", local)

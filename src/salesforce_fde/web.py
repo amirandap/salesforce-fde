@@ -111,20 +111,24 @@ class _Pinned(http.client.HTTPSConnection):
     answer in between."""
 
     aborted = False
+    # http.client lets go of `sock` once it has the headers, and the body is still to come.
+    _open: socket.socket | None = None
 
     def connect(self) -> None:
         addresses = _resolve(self.host)
         if not addresses or not all(is_public(one) for one in addresses):
             raise SiteProblem(f"The address of {self.host} is not on the public internet")
         plain = socket.create_connection((addresses[0], self.port), self.timeout)
-        self.sock = plain  # so abort also reaches the handshake
-        self.sock = _encrypt(plain, self.host)
+        self._open = plain  # so abort also reaches the handshake
+        self._open = self.sock = _encrypt(plain, self.host)
+        if self.aborted:  # just while it changed
+            self.abort()
 
     def abort(self) -> None:
         self.aborted = True
-        if self.sock:
+        if self._open:
             try:
-                self.sock.shutdown(socket.SHUT_RDWR)
+                self._open.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
 
