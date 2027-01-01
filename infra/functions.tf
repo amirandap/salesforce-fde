@@ -119,9 +119,9 @@ locals {
     jobs = {
       handler  = "functions.jobs"
       settings = var.jobs_function
-      secrets  = ["salesforce-read", "slack"]
+      secrets  = concat(["salesforce-read", "slack"], var.stripe ? ["stripe"] : [])
       keys     = ["dynamodb", "sqs"]
-      environment = merge(local.salesforce, local.model_environment, {
+      environment = merge(local.salesforce, local.model_environment, var.stripe ? { STRIPE_SECRET_ARN = local.secret_arns["stripe"] } : {}, {
         SF_SECRET_ARN    = local.secret_arns["salesforce-read"]
         SLACK_SECRET_ARN = local.secret_arns["slack"]
         DELIVERIES_TABLE = module.tables["deliveries"].name

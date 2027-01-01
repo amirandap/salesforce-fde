@@ -33,6 +33,19 @@ class Deliveries:
     def has(self, key: str) -> bool:
         return "Item" in self._table.get_item(Key={"id": key}, ConsistentRead=True)
 
+    def recall(self, key: str) -> str | None:
+        """What was remembered, unless it was forgotten since."""
+        found = self._table.get_item(Key={"id": key}, ConsistentRead=True)
+        return found.get("Item", {}).get("value")
+
+    def remember(self, key: str, value: str) -> None:
+        """For KEEP_DAYS. Something that is still true is remembered again on each run."""
+        end = int(time.time()) + KEEP_DAYS * 86400
+        self._table.put_item(Item={"id": key, "value": value, "expires_at": end})
+
+    def forget(self, key: str) -> None:
+        self._table.delete_item(Key={"id": key})
+
     def once(self, key: str, send: Callable[[], Any]) -> bool:
         """Returns False when it was already sent."""
         item = {"id": key, "expires_at": int(time.time()) + KEEP_DAYS * 86400}

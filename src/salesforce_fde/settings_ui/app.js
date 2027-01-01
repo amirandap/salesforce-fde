@@ -7,8 +7,9 @@ let config, loaded;
 const capital = (word) => word[0].toUpperCase() + word.slice(1);
 for (const day of ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])
   form.summary_day.add(new Option(capital(day), day));
-for (let hour = 0; hour < 24; hour++)
-  form.summary_hour.add(new Option(`${String(hour).padStart(2, "0")}:00`, hour));
+const hours = form.querySelectorAll("select[name$=_hour]");
+for (const list of hours)
+  for (let hour = 0; hour < 24; hour++) list.add(new Option(`${String(hour).padStart(2, "0")}:00`, hour));
 $("#timezones").append(...Intl.supportedValuesOf("timeZone").map((zone) => new Option(zone, zone)));
 
 // Sign in with Cognito, authorization code with PKCE.
@@ -93,7 +94,7 @@ function read() {
   return Object.fromEntries(fields.map((field) => {
     if (field.type === "checkbox") return [field.name, field.checked];
     if (field.tagName === "TEXTAREA") return [field.name, field.value.split("lines" in field.dataset ? "\n" : /[\s,]+/).map((one) => one.trim()).filter(Boolean)];
-    if (field.type === "number" || field.name === "summary_hour")
+    if (field.type === "number" || field.name.endsWith("_hour"))
       return [field.name, field.value === "" ? null : Number(field.value)];
     return [field.name, field.value.trim() || null];
   }));

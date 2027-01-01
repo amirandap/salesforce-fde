@@ -460,3 +460,24 @@ run "the_intake_needs_its_package" {
   }
   expect_failures = [var.mail_intake]
 }
+
+run "stripe_is_off_unless_asked" {
+  assert {
+    condition     = !contains(keys(local.secrets), "stripe") && !contains(keys(module.schedules.messages), "billing-check")
+    error_message = "Something of Stripe is left when it is off."
+  }
+}
+
+run "only_the_jobs_read_stripe" {
+  variables {
+    stripe = true
+  }
+  assert {
+    condition     = [for name, function in local.functions : name if contains(function.secrets, "stripe")] == ["jobs"]
+    error_message = "The key of Stripe belongs to the jobs alone."
+  }
+  assert {
+    condition     = jsondecode(module.schedules.messages["billing-check"]).job == "billing_check"
+    error_message = "Nobody would compare anything."
+  }
+}

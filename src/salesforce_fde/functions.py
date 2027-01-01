@@ -12,6 +12,7 @@ from mangum import Mangum
 
 from . import telemetry
 from .aws import operating_settings, with_secret
+from .billing import Stripe
 from .cli import connect
 from .deliveries import Deliveries
 from .engine import engine
@@ -77,8 +78,11 @@ def jobs(event: dict, context: Any) -> None:
         workflow = runs.workflow(chosen.approval_hours)
     if chosen.emails_enabled or chosen.questions_enabled or chosen.cases_enabled:
         model = Bedrock.from_env(os.environ)
+    stripe = None
+    if chosen.billing_enabled and {"STRIPE_SECRET_ARN", "STRIPE_KEY"} & os.environ.keys():
+        stripe = Stripe.from_env(with_secret(os.environ, source="STRIPE_SECRET_ARN"))
     url = os.environ.get("SF_DOMAIN", "")
-    worker = Jobs(connect(), slack, chosen, runs.enqueue, deliveries, workflow, model, url)
+    worker = Jobs(connect(), slack, chosen, runs.enqueue, deliveries, workflow, model, url, stripe)
     for record in event["Records"]:
         message = json.loads(record["body"])
         with telemetry.operation(f"job.{message.get('job')}"):

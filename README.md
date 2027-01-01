@@ -21,6 +21,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Pipeline Watch | Flags stalled or incomplete opportunities, with the reasons | Done |
 | Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
 | Renewal Radar | Contracts that end soon and what puts each one at risk, every week in Slack | Done |
+| Billing check | Won deals that Stripe does not bill, or bills for another amount | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
 | Settings page | Channels, approvers, times and limits, with history | Done |
@@ -170,6 +171,20 @@ Every active contract that ends in the next 90 days is checked. It is at risk wh
 - the account has open cases with priority High.
 
 It uses the standard Contract, Opportunity and Case objects, so the Salesforce user needs to read all three. Contracts need an end date and the Activated status. To see what it would say before the team does, choose a private channel first.
+
+## Billing check
+
+Every day, at the hour the team picks, it compares the deals that were won with the subscriptions in Stripe. It tells a channel when:
+
+- nobody is billing the deal, a week after it closed,
+- its subscription was canceled or is unpaid,
+- the yearly amount is not the one that was sold, or the currency is another.
+
+A price by usage or by tiers, and a discount in Stripe, are reported as something to compare by hand. Each gap is told once, and again if it changes or comes back. The weekly summary says how many there are.
+
+Two things have to be true: each subscription carries the Salesforce id of its deal in `metadata.opportunity_id`, and the amount of a deal is for a year.
+
+It only reads. Create a [restricted key](https://docs.stripe.com/keys/restricted-api-keys) in Stripe with read access to subscriptions and nothing else. A secret key is refused, because it could also charge. Set `stripe = true` in the file of the environment, fill the `stripe` secret with `{"key": "rk_..."}` and turn it on in the settings page.
 
 ## In Slack
 

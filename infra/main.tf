@@ -54,7 +54,7 @@ module "boundary" {
 
 # Terraform creates the secrets empty. Their values are set by hand and never touch the state.
 locals {
-  secrets = merge(local.mail_from_gmail ? { gmail = "JSON with the client_id and client_secret of the Google app, and mailboxes with the refresh token of each address" } : {}, {
+  secrets = merge(var.stripe ? { stripe = "JSON with the key of a restricted Stripe key that can only read subscriptions" } : {}, local.mail_from_gmail ? { gmail = "JSON with the client_id and client_secret of the Google app, and mailboxes with the refresh token of each address" } : {}, {
     salesforce-read  = "JSON with client_id and client_secret of the read-only Salesforce app"
     salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities and cases, and add tasks, cases, notes and comments"
     slack            = "JSON with the token of the Slack app"
@@ -189,7 +189,13 @@ module "schedules" {
   queue_arn            = module.jobs_queue.arn
 
   # Whether each job does anything, and at what time, is decided in the settings page.
-  schedules = merge(local.mail_schedules, {
+  schedules = merge(local.mail_schedules, var.stripe ? {
+    billing-check = {
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
+      message    = jsonencode({ job = "billing_check" })
+    }
+    } : {}, {
     pipeline-summary = {
       enabled    = true
       expression = "cron(0 * * * ? *)"

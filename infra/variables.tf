@@ -234,6 +234,12 @@ variable "jobs_function" {
   }
 }
 
+variable "stripe" {
+  description = "Whether signed deals are compared with what Stripe bills. Adds a secret for its restricted key."
+  type        = bool
+  default     = false
+}
+
 variable "look_for_cases_every" {
   description = "Minutes between two searches for new support cases."
   type        = number

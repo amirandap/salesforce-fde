@@ -33,6 +33,18 @@
     </div>
   </fieldset>
   <fieldset>
+    <legend>Signed deals and billing</legend>
+    <label class="switch"><input type="checkbox" name="billing_enabled"> Compare each day the won deals with the subscriptions in Stripe. It only reads</label>
+    <label>Channel for what does not match <input name="billing_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <div class="row">
+      <label>Hour <select name="billing_hour"></select></label>
+      <label>Currency of the deals <input name="billing_currency" maxlength="3" placeholder="USD" autocomplete="off"></label>
+    </div>
+    <label>Difference to ignore, in percent <input type="number" name="billing_tolerance" min="0" max="20"></label>
+    <label>Days to set up the billing after closing <input type="number" name="billing_grace_days" min="0" max="90"></label>
+    <label>Look at deals closed in the last days <input type="number" name="billing_look_back_days" min="30" max="1500"></label>
+  </fieldset>
+  <fieldset>
     <legend>Meeting briefs</legend>
     <label class="switch"><input type="checkbox" name="briefs_enabled"> Send one before each customer meeting</label>
     <label>Minutes before <input type="number" name="briefs_minutes_ahead" min="15" max="1440"></label>

@@ -1,6 +1,7 @@
 """Work nobody has to ask for. Each job arrives as one message from the queue.
 
 pipeline_summary, renewal_radar   weekly reports. Called every hour, they work in the chosen one
+billing_check                     signed deals against Stripe, every day at the chosen hour
 find_meetings, find_cases         look for what is new and queue one job for each
 meeting_brief                     what to know before a meeting
 case_triage                       a support case to a proposal, or to a person
@@ -8,13 +9,25 @@ customer_email                    an email to what it proposes, or to a person
 question                          a question in Slack, answered in its thread
 """
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import briefs, case_triage, crm, customer_email, pipeline, questions, renewals, telemetry
+from . import (
+    billing,
+    briefs,
+    case_triage,
+    crm,
+    customer_email,
+    pipeline,
+    questions,
+    renewals,
+    telemetry,
+)
 from .client import SalesforceClient
+from .config import ConfigError
 from .deliveries import Deliveries
 from .engine import Workflow
 from .llm import Model, ModelError
@@ -35,11 +48,13 @@ class Jobs:
     workflow: Workflow | None = None
     model: Model | None = None
     salesforce_url: str = ""
+    stripe: billing.Stripe | None = None
 
     def run(self, message: dict) -> None:
         jobs = {
             "pipeline_summary": self.pipeline_summary,
             "renewal_radar": self.renewal_radar,
+            "billing_check": self.billing_check,
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
             "customer_email": self.customer_email,
@@ -59,7 +74,7 @@ class Jobs:
         if not chosen.summary_enabled or not day:
             return
         report = pipeline.review(self.salesforce, chosen.rules)
-        text = escape(pipeline.summary(report))
+        text = escape(pipeline.summary(report) + self._not_billed(day))
         self.deliveries.once(
             f"summary {day}", lambda: self.slack.post(chosen.summary_channel, text)
         )
@@ -74,6 +89,45 @@ class Jobs:
         self.deliveries.once(
             f"renewals {day}", lambda: self.slack.post(chosen.renewals_channel, text)
         )
+
+    def billing_check(self, scheduled_at: str) -> None:
+        """Tells each gap once, and again when it changes or comes back."""
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        if not chosen.billing_enabled or now.hour != chosen.billing_hour:
+            return
+        gaps = self._gaps(now.date())
+        found = {gap.key: gap for gap in gaps}
+        told = json.loads(self.deliveries.recall("billing told") or "{}")
+        fresh = [gap for gap in gaps if told.get(gap.key) != gap.what]
+        listed, posted = fresh[: billing.MOST], False
+        if listed:
+            text = escape(billing.message(listed, len(fresh) - len(listed)))
+            # The day is in the key, so what never got an answer is tried again tomorrow.
+            posted = self.deliveries.once(
+                f"billing {now.date()}", lambda: self.slack.post(chosen.billing_channel, text)
+            )
+        # What was solved is forgotten, to tell it again if it returns.
+        told = {key: what for key, what in told.items() if key in found}
+        if posted:
+            told |= {gap.key: gap.what for gap in listed}
+        self.deliveries.remember("billing told", json.dumps(told))
+
+    def _gaps(self, today: date) -> list[billing.Gap]:
+        if not self.stripe:
+            raise ConfigError("Stripe is not connected, set stripe = true in Terraform")
+        rules = self.settings.billing_rules
+        return billing.find_gaps(self.salesforce, self.stripe.subscriptions(), rules, today)
+
+    def _not_billed(self, today: date) -> str:
+        """A line for the weekly summary. Without Stripe the rest of it is still useful."""
+        if not self.settings.billing_enabled:
+            return ""
+        try:
+            count = len(self._gaps(today))
+        except (billing.StripeError, ConfigError):
+            return "\n\nWhat Stripe bills could not be checked."
+        return f"\n\nSigned deals that do not match what Stripe bills: {count}." if count else ""
 
     def _report_day(self, scheduled_at: str) -> date | None:
         """The day in the team's time zone, when this is the hour of the weekly reports."""

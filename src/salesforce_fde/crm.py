@@ -99,6 +99,12 @@ def get_opportunity(client: SalesforceClient, opportunity_id: str) -> dict:
     return found[0]
 
 
+def list_won_deals(client: SalesforceClient, since: date) -> list[dict]:
+    """Every deal won from `since` on, the oldest first."""
+    where = ["IsWon = true", f"CloseDate >= {since.isoformat()}"]
+    return _select(client, OPPORTUNITY_FIELDS, "Opportunity", where, "CloseDate ASC", None)
+
+
 def list_products(client: SalesforceClient, opportunity_id: str) -> list[dict]:
     where = [f"OpportunityId = {soql.record_id(opportunity_id)}"]
     return _select(client, PRODUCT_FIELDS, "OpportunityLineItem", where, "Id ASC", MAX_ROWS)

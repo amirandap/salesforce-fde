@@ -12,7 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import renewals
+from . import billing, renewals
 from .customer_email import ROUTES
 from .pipeline import Rules
 
@@ -32,6 +32,7 @@ _FORMS = {
     "cases_articles": "Use a code like en_US",
     "mail_routes": "Write each one like this: sales@company.com = call_to_crm",
     "mail_domains": "Write only the domain, like customer.com",
+    "billing_currency": "Use a code like USD",
     "mail_own": "Write a whole address, like alerts@company.com",
 }
 
@@ -51,6 +52,14 @@ class Operating(BaseModel):
     renewals_channel: Channel | None = None
     renewals_days_ahead: int = Field(90, ge=7, le=365)
     renewals_idle_days: int = Field(30, ge=1, le=365)
+
+    billing_enabled: bool = False
+    billing_channel: Channel | None = None
+    billing_hour: int = Field(8, ge=0, le=23)
+    billing_currency: str = Field("USD", pattern=r"^[A-Z]{3}$")
+    billing_tolerance: int = Field(1, ge=0, le=20)
+    billing_grace_days: int = Field(7, ge=0, le=90)
+    billing_look_back_days: int = Field(365, ge=30, le=1500)
 
     briefs_enabled: bool = False
     briefs_channel: Channel | None = None
@@ -95,6 +104,15 @@ class Operating(BaseModel):
         return renewals.Rules(self.renewals_days_ahead, self.renewals_idle_days)
 
     @property
+    def billing_rules(self) -> billing.Rules:
+        return billing.Rules(
+            self.billing_currency,
+            self.billing_tolerance,
+            self.billing_grace_days,
+            self.billing_look_back_days,
+        )
+
+    @property
     def offers(self) -> frozenset[str]:
         """The tools with a model that assistants get."""
         names = ("call_notes", "deal_notes")
@@ -127,7 +145,7 @@ def parse(values: dict) -> Operating:
     except ValidationError as error:
         raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    for name in ("summary", "renewals", "briefs", "approvals", "emails", "cases"):
+    for name in ("summary", "renewals", "billing", "briefs", "approvals", "emails", "cases"):
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:

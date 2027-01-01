@@ -15,6 +15,7 @@ from .operating import SettingsTable
 _SECRETS = {
     "SF_SECRET_ARN": {"client_id": "SF_CLIENT_ID", "client_secret": "SF_CLIENT_SECRET"},
     "SLACK_SECRET_ARN": {"token": "SLACK_TOKEN"},
+    "STRIPE_SECRET_ARN": {"key": "STRIPE_KEY"},
     "SLACK_SIGNING_SECRET_ARN": {"signing_secret": "SLACK_SIGNING_SECRET"},
 }
 
