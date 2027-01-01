@@ -236,7 +236,7 @@ module "monitoring" {
   failed_jobs_queue = "${local.name}-jobs-failed.fifo"
   archive_function  = module.functions["archive"].function_name
   monthly_budget    = var.alarms.monthly_budget
-  model_operations  = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note"]
+  model_operations  = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "support_email"]
 
   functions = {
     for name, function in local.functions : name => {

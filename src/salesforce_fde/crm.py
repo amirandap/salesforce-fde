@@ -165,6 +165,15 @@ def get_case(client: SalesforceClient, case_id: str) -> dict:
     return found[0]
 
 
+def list_of_contact(
+    client: SalesforceClient, table: str, contact_id: str, since: datetime, fields: tuple[str, ...]
+) -> list[dict]:
+    """Every task or case of a person created from `since` on, with its text."""
+    who = {"Task": "WhoId", "Case": "ContactId"}[table]
+    where = [f"{who} = {soql.record_id(contact_id)}", f"CreatedDate >= {_moment(since)}"]
+    return _select(client, ", ".join(("Id", *fields)), table, where, "CreatedDate ASC", None)
+
+
 def find_queue(client: SalesforceClient, name: str) -> dict | None:
     where = ["Type = 'Queue'", f"Name = {soql.text(name)}"]
     return next(iter(_select(client, "Id, Name", "Group", where, "Id ASC", 1)), None)

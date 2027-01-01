@@ -290,7 +290,12 @@
       "Priority": "Normal",
       "ActivityDate": null,
       "IsClosed": false,
-      "Owner.Name": "Dana Ruiz"
+      "Owner.Name": "Dana Ruiz",
+      "WhoId": null,
+      "WhatId": null,
+      "Description": null,
+      "TaskSubtype": "Task",
+      "CreatedDate": "2026-12-15T10:00:00.000+0000"
     },
     {
       "Id": "00T000000000002AAA",
@@ -300,7 +305,12 @@
       "Priority": "Normal",
       "ActivityDate": "2026-12-30",
       "IsClosed": false,
-      "Owner.Name": "Dana Ruiz"
+      "Owner.Name": "Dana Ruiz",
+      "WhoId": null,
+      "WhatId": null,
+      "Description": null,
+      "TaskSubtype": "Task",
+      "CreatedDate": "2026-12-15T10:00:00.000+0000"
     },
     {
       "Id": "00T000000000003AAA",
@@ -310,7 +320,12 @@
       "Priority": "Normal",
       "ActivityDate": "2026-12-20",
       "IsClosed": true,
-      "Owner.Name": "Dana Ruiz"
+      "Owner.Name": "Dana Ruiz",
+      "WhoId": null,
+      "WhatId": null,
+      "Description": null,
+      "TaskSubtype": "Task",
+      "CreatedDate": "2026-12-15T10:00:00.000+0000"
     },
     {
       "Id": "00T000000000004AAA",
@@ -320,7 +335,12 @@
       "Priority": "Normal",
       "ActivityDate": "2026-12-23",
       "IsClosed": false,
-      "Owner.Name": "Marcus Lee"
+      "Owner.Name": "Marcus Lee",
+      "WhoId": null,
+      "WhatId": null,
+      "Description": null,
+      "TaskSubtype": "Task",
+      "CreatedDate": "2026-12-15T10:00:00.000+0000"
     }
   ],
   "OpportunityStage": [
@@ -459,7 +479,9 @@
       "CreatedDate": "2026-12-20T10:00:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Harbor & Pine Hotels"
+      "Account.Name": "Harbor & Pine Hotels",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000002AAA",
@@ -473,7 +495,9 @@
       "CreatedDate": "2026-12-28T13:02:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Harbor & Pine Hotels"
+      "Account.Name": "Harbor & Pine Hotels",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000003AAA",
@@ -487,7 +511,9 @@
       "CreatedDate": "2026-11-02T10:00:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000004AAA",
@@ -501,7 +527,9 @@
       "CreatedDate": "2026-12-21T10:00:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Harbor & Pine Hotels"
+      "Account.Name": "Harbor & Pine Hotels",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000005AAA",
@@ -515,7 +543,9 @@
       "CreatedDate": "2026-12-28T13:04:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "O'Dell Machining"
+      "Account.Name": "O'Dell Machining",
+      "ContactId": "003000000000004AAA",
+      "Origin": "Email"
     },
     {
       "Id": "500000000000006AAA",
@@ -529,7 +559,9 @@
       "CreatedDate": "2026-10-05T10:00:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000007AAA",
@@ -543,7 +575,9 @@
       "CreatedDate": "2026-12-28T13:05:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000008AAA",
@@ -557,7 +591,9 @@
       "CreatedDate": "2026-12-28T13:06:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "ContactId": null,
+      "Origin": "Web"
     },
     {
       "Id": "500000000000009AAA",
@@ -571,7 +607,9 @@
       "CreatedDate": "2026-12-28T13:07:00.000+0000",
       "OwnerId": "005000000000001AAA",
       "Owner.Name": "Dana Ruiz",
-      "Account.Name": "O'Dell Machining"
+      "Account.Name": "O'Dell Machining",
+      "ContactId": null,
+      "Origin": "Web"
     }
   ],
   "OpportunityLineItem": [

@@ -28,6 +28,7 @@ def test_a_wrong_answer_fails_the_run(monkeypatch, tmp_path):
 def test_a_case_must_expect_something():
     kinds = ("expected_ids", "expected_problems", "expected_changes", "expected_result")
     kinds += ("expected_tool", "expected_note", "expected_answer", "expected_triage")
+    kinds += ("expected_record",)
     for case in run.load_cases():
         assert any(kind in case for kind in (*kinds, "expected_error")), case["id"]
 
@@ -75,6 +76,9 @@ class Bedrock:
                 self.recorded.case = case["id"]
             if name == "customer_email" and f"\n{newest(case['question'])}\n</email>" in text:
                 self.recorded.case = case["id"]
+            if name == case["suite"] == "support_email":
+                if f"\n{newest(case['question'])}\n</email>" in text:
+                    self.recorded.case = case["id"]
             if name == "deal_note" and case["suite"] == name and case["deal"] in text:
                 self.recorded.case = case["id"]
             if name == "crm_question" and text.endswith(f"Question: {case['question']}"):

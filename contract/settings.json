@@ -1,0 +1,18 @@
+{
+  "saved": {
+    "scope": "team",
+    "version": 3,
+    "values": {
+      "emails_enabled": true,
+      "mail_routes": ["sales@acme.example = call_to_crm", "Support@acme.example=case_triage"],
+      "mail_domains": ["shop.example"],
+      "mail_own": ["alerts@acme.example"]
+    }
+  },
+  "routes_refused": [
+    "sales@acme.example",
+    "sales = call_to_crm",
+    "sales@acme.example = Call to CRM",
+    "sales@acme.example = call_to_crm = person"
+  ]
+}

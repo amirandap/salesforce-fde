@@ -12,6 +12,7 @@ from .changes import FIELDS, Proposal
 from .slack import Slack, escape
 
 MOST_NOTE = 2_600  # characters, Slack shows 3,000 in a block
+MOST_QUOTED = 1_500
 KEEP_DAYS = 90  # the archive in S3 keeps them longer
 ENDINGS = {
     "approved": "Approved, being applied",
@@ -152,6 +153,8 @@ def describe(proposal: Proposal, requester: str) -> str:
             else f"{body[:MOST_NOTE]}…\n(cut here, it is saved whole)"
         )
         return f"*Note for {escape(title)}*\n{cut}\nAsked by {escape(requester)}"
+    if "record" in proposal:
+        return _describe_record(proposal, title, requester)
     lines = [f"*Change to {escape(title)}*"]
     for change in proposal["changes"]:
         before = "empty" if change["before"] in (None, "") else _value(change["before"])
@@ -161,6 +164,25 @@ def describe(proposal: Proposal, requester: str) -> str:
         lines.append(escape(proposal["case"]["comment"][:MOST_NOTE]))
     lines += [f"Why: {escape(proposal['reason'])}", f"Asked by {escape(requester)}"]
     return "\n".join(lines)
+
+
+def _describe_record(proposal: Proposal, title: str, requester: str) -> str:
+    values = proposal["record"]["values"]
+    kind = {"Task": "Email to log", "Case": "New case"}[proposal["record"]["table"]]
+    body = escape(values["Description"])
+    if len(body) > MOST_QUOTED:
+        body = f"{body[:MOST_QUOTED]}…\n(cut here, it is saved whole)"
+    # Every line of the customer is quoted, so none of them looks like part of this message.
+    quoted = "\n".join(f"> {line}" for line in body.split("\n"))
+    return "\n".join(
+        [
+            f"*{kind} for {escape(title)}*",
+            f"• Subject: {escape(values['Subject'])}",
+            f"Why: {escape(proposal['reason'])}",
+            f"Asked by {escape(requester)}",
+            quoted,
+        ]
+    )
 
 
 def read_click(body: str) -> dict | None:

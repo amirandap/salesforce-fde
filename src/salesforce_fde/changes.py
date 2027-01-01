@@ -33,6 +33,15 @@ class CaseWork(TypedDict):
     comment: str
 
 
+class Record(TypedDict):
+    """A new record. Every Id in it came from a query by the sender, never from their text."""
+
+    table: str
+    values: dict[str, str]
+    sender: str
+    since: str  # when the email arrived, to look for the record from then on
+
+
 class Proposal(TypedDict):
     id: str
     opportunity_id: str
@@ -46,6 +55,7 @@ class Proposal(TypedDict):
     discount: NotRequired[float | None]
     note: NotRequired[Note]  # to save a note instead of changing fields
     case: NotRequired[CaseWork]  # when it is about a case, and opportunity_id is its Id
+    record: NotRequired[Record]  # to add a task or a case, and opportunity_id is its contact
 
 
 def propose(

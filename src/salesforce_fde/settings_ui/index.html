@@ -49,8 +49,21 @@
     <label>Hours before a proposal expires <input type="number" name="approval_hours" min="1" max="168"></label>
     <label class="switch"><input type="checkbox" name="call_notes_enabled"> Work out changes from call notes. The notes are sent to a model in Amazon Bedrock</label>
     <label class="switch"><input type="checkbox" name="deal_notes_enabled"> Draft the internal note of a deal. Its facts are sent to the same model</label>
-    <label class="switch"><input type="checkbox" name="emails_enabled"> Work out changes from the emails of customers. They are sent to the same model</label>
+  </fieldset>
+  <fieldset>
+    <legend>Emails of customers</legend>
+    <label class="switch"><input type="checkbox" name="emails_enabled"> Propose what an email changes. It is sent to a model in Amazon Bedrock, and a person approves the result</label>
+    <label class="switch"><input type="checkbox" name="emails_activities_enabled"> Propose also to log each email as an activity of its contact. No model reads it for this</label>
     <label>Channel for emails that need a person <input name="emails_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>Mailboxes and what each one is for, one per line <textarea name="mail_routes" data-lines rows="4" placeholder="sales@company.com = call_to_crm" aria-describedby="routes"></textarea></label>
+    <dl id="routes">
+      <dt>call_to_crm</dt><dd>Changes in the open deal of the customer</dd>
+      <dt>case_triage</dt><dd>A new case when it asks for support. Only for a mailbox without Email-to-Case, or there would be two</dd>
+      <dt>email_to_case</dt><dd>Nothing, because Salesforce already opens the case</dd>
+      <dt>person</dt><dd>Always a message in the channel</dd>
+    </dl>
+    <label>Domains of the people who can write, one per line. The rest goes to a person <textarea name="mail_domains" rows="3" placeholder="customer.com"></textarea></label>
+    <label>Other addresses that your company sends from automatically, one per line. Their emails are ignored <textarea name="mail_own" rows="2" placeholder="alerts@company.com"></textarea></label>
   </fieldset>
   <fieldset>
     <legend>Questions in Slack</legend>

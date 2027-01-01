@@ -72,9 +72,8 @@ def propose(
     if case["IsClosed"]:
         return None
     text = f"{case['Subject'] or ''}\n\n{case['Description'] or ''}".strip()
-    for kind, words in _SENSITIVE.items():
-        if re.search(rf"\b(?:{words})\b", text, re.I):
-            raise NeedsPerson(f"It can be about something {_NAMES[kind]}")
+    if kind := sensitive(text):
+        raise NeedsPerson(f"It can be about something {kind}")
     if len(text) > MOST_TEXT:
         raise NeedsPerson("It is too long to read")
     found = _sources(client, case, articles)
@@ -149,6 +148,14 @@ def save(client: SalesforceClient, proposal: Proposal) -> tuple[str, str]:
     except ValueError as problem:
         return "failed", str(problem)
     return "applied", ""
+
+
+def sensitive(text: str) -> str | None:
+    """What a person has to take before any model reads it, in words for the channel."""
+    for kind, words in _SENSITIVE.items():
+        if re.search(rf"\b(?:{words})\b", text, re.I):
+            return _NAMES[kind]
+    return None
 
 
 _NAMES = {"security": "of security", "legal": "legal", "upset": "that made the customer angry"}

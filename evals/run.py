@@ -127,28 +127,47 @@ def run_email(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
     """What an email proposes, or why it goes to a person."""
     started = time.perf_counter()
     error, changes = None, {}
-    mail = {"id": "0" * 32, "route": "call_to_crm", "verified": True, "subject": "Our deal"}
+    mail = {
+        "id": "0" * 32,
+        "route": "call_to_crm",
+        "verified": True,
+        "subject": "Our deal",
+        "received_at": f"{TODAY}T15:00:00Z",
+        "text": case["question"],
+        **case["mail"],
+    }
+    record: dict = {}
     try:
-        found = customer_email.propose(
-            org,
-            model,
-            customer_email.Mail.model_validate({**mail, "text": case["question"], **case["mail"]}),
+        found, problems = customer_email.work_out(
+            org, model, customer_email.Mail.model_validate(mail), case.get("activities", False)
         )
-        changes = {change["field"]: change["after"] for change in found["changes"]}
-    except (LookupError, customer_email.NeedsPerson) as problem:
+        for one in found:
+            changes |= {change["field"]: change["after"] for change in one["changes"]}
+            if "record" in one:
+                record = {"table": one["record"]["table"], **one["record"]["values"]}
+        if problems:
+            error = "; ".join(problems)
+    except LookupError as problem:
         error = str(problem)
-    expected = case.get("expected_error") or case["expected_changes"]
-    passed = (
-        error is not None and expected in error
-        if "expected_error" in case
-        else error is None and _same(changes, expected)
-    )
+    if "expected_record" in case:
+        expected = case["expected_record"]
+        right = all(_same(record.get(name), value) for name, value in expected.items())
+    elif "expected_changes" in case:
+        expected = case["expected_changes"]
+        right = _same(changes, expected)
+    else:
+        expected, right = {}, not record and not changes
+    if "expected_error" in case:
+        expected = case["expected_error"]
+        right = right and error is not None and expected in error
+    else:
+        right = right and error is None
     return {
         "suite": case["suite"],
         "case": case["id"],
-        "passed": passed,
+        "passed": right,
         "expected": expected,
-        "returned": {"changes": changes},
+        "returned": {"changes": changes, "record": record},
         "error": error,
         "duration_ms": _since(started),
     }

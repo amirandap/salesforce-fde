@@ -16,7 +16,7 @@ import boto3
 import httpx
 from boto3.dynamodb.types import TypeDeserializer
 
-from . import case_triage, changes, deal_desk, telemetry
+from . import case_triage, changes, customer_email, deal_desk, telemetry
 from .approvals import AlreadyDecided, Proposals, ask, read_click, report
 from .aws import email_of, operating_settings, with_secret
 from .client import SalesforceClient
@@ -110,6 +110,8 @@ def writer(event: dict, context: Any) -> dict:
             write = deal_desk.save
         elif "case" in proposal:
             write = case_triage.save
+        elif "record" in proposal:
+            write = customer_email.save
         status, detail = write(client, proposal)
         store.finish(event["id"], status, detail)
         record["result"] = status

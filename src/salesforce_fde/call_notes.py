@@ -19,6 +19,8 @@ from .prompts import load
 
 MOST_TEXT = 20_000  # characters, well over an hour of notes
 _NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|[km])?\b", re.I)
+# What a next step taken from an email cannot carry: somebody would follow it.
+_POINTS_OUT = re.compile(r"https?:|www\.|\S@\S|\b[\w-]+\.[a-z]{2,}/", re.I)
 _TIMES = {"k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000}
 
 
@@ -89,6 +91,8 @@ def propose(
             if plain(found.quote) not in plain(notes):
                 raise ValueError(f"the quote is not in the {kind.name}")
             value = _value(found, stages)
+            if kind is EMAIL and found.field == "NextStep" and _POINTS_OUT.search(str(value)):
+                raise ValueError("it has a link or an address")
         except ValueError as problem:
             left_out.append(f"{name}: {problem}")
             continue

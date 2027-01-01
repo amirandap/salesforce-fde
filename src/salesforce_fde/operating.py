@@ -13,16 +13,26 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import renewals
+from .customer_email import ROUTES
 from .pipeline import Rules
 
 Channel = Annotated[str, Field(pattern=r"^[CG][A-Z0-9]{8,}$")]
 Person = Annotated[str, Field(pattern=r"^[UW][A-Z0-9]{8,}$")]
+# The same as the fields of the intake of email, which reads them from this table.
+MailRoute = Annotated[
+    str, Field(pattern=r"^\s*[^\s@=]+@[^\s@=]+\s*=\s*[a-z][a-z0-9_]*\s*$", max_length=400)
+]
+Domain = Annotated[str, Field(pattern=r"^(?i:[a-z0-9-]+(\.[a-z0-9-]+)+)$", max_length=253)]
+Address = Annotated[str, Field(pattern=r"^[^\s@=]+@[^\s@=]+$", max_length=320)]
 TopicLine = Annotated[str, Field(pattern=r"^[^>]{2,80}>[^>]{2,80}$")]
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _SLACK_ID = "Use the Slack id, like C0123456789 or U0123456789"
 _FORMS = {
     "cases_topics": "Write each one like this: Billing > Name of the queue",
     "cases_articles": "Use a code like en_US",
+    "mail_routes": "Write each one like this: sales@company.com = call_to_crm",
+    "mail_domains": "Write only the domain, like customer.com",
+    "mail_own": "Write a whole address, like alerts@company.com",
 }
 
 
@@ -57,6 +67,10 @@ class Operating(BaseModel):
     deal_notes_enabled: bool = False
     emails_enabled: bool = False
     emails_channel: Channel | None = None
+    emails_activities_enabled: bool = False
+    mail_routes: list[MailRoute] = Field(default=[], max_length=50)
+    mail_domains: list[Domain] = Field(default=[], max_length=500)
+    mail_own: list[Address] = Field(default=[], max_length=50)
 
     questions_enabled: bool = False
     questions_channels: list[Channel] = Field(default=[], max_length=50)
@@ -123,6 +137,10 @@ def parse(values: dict) -> Operating:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
     if settings.cases_enabled and not settings.cases_topics:
         problems["cases_topics"] = "Write at least one topic and its queue"
+    if problem := _routes_problem(settings.mail_routes):
+        problems["mail_routes"] = problem
+    if settings.emails_activities_enabled and not settings.emails_enabled:
+        problems["emails_activities_enabled"] = "Turn on the emails first"
     if settings.questions_enabled and not (
         settings.questions_channels or settings.questions_people
     ):
@@ -135,6 +153,18 @@ def parse(values: dict) -> Operating:
     if problems:
         raise InvalidSettings(problems)
     return settings
+
+
+def _routes_problem(lines: list[str]) -> str | None:
+    seen = set()
+    for line in lines:
+        address, _, route = (part.strip().lower() for part in line.partition("="))
+        if route not in ROUTES:
+            return f"{route} is not one of {', '.join(ROUTES)}"
+        if address in seen:
+            return f"{address} is there twice"
+        seen.add(address)
+    return None
 
 
 def _hint(error: Any) -> str:

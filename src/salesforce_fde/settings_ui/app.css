@@ -18,6 +18,9 @@ h2 { font-size: 1.1rem; margin: 2.5rem 0 .5rem; }
 fieldset { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0 0; padding: 1rem 0 0; }
 legend { float: left; width: 100%; font-weight: 600; padding: 0; margin-bottom: .75rem; }
 label { display: block; clear: both; margin-bottom: 1rem; }
+dl { margin: -.5rem 0 1rem; color: var(--quiet); font-size: .9rem; }
+dt { font-family: ui-monospace, monospace; }
+dd { margin: 0 0 .35rem; }
 .switch { display: flex; gap: .6rem; align-items: center; }
 .row { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0 1rem; }
 input:not([type=checkbox]), select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: inherit; font: inherit; }

@@ -4,7 +4,7 @@ pipeline_summary, renewal_radar   weekly reports. Called every hour, they work i
 find_meetings, find_cases         look for what is new and queue one job for each
 meeting_brief                     what to know before a meeting
 case_triage                       a support case to a proposal, or to a person
-customer_email                    an email to a proposed change, or to a person
+customer_email                    an email to what it proposes, or to a person
 question                          a question in Slack, answered in its thread
 """
 
@@ -111,21 +111,26 @@ class Jobs:
         )
 
     def customer_email(self, mail: dict) -> None:
-        if not self.settings.emails_enabled:
+        chosen = self.settings
+        if not chosen.emails_enabled:
             return
         email = customer_email.Mail.model_validate(mail)
-        try:
-            proposal = customer_email.propose(self.salesforce, self.model, email)
-        except customer_email.NeedsPerson as problem:
-            text = (
-                f"*An email needs a person*: {escape(email.subject) or '(no subject)'}\n"
-                f"From {escape(email.sender)}\n{escape(str(problem))}"
-            )
-            self.deliveries.once(
-                f"email {email.id}", lambda: self.slack.post(self.settings.emails_channel, text)
-            )
+        key = f"email {email.id}"
+        # The same email can arrive twice. The model could read it in another way the second time.
+        if self.deliveries.has(key):
             return
-        self.workflow.start(proposal)
+        proposals, problems = customer_email.work_out(
+            self.salesforce, self.model, email, chosen.emails_activities_enabled
+        )
+        for proposal in proposals:
+            self.workflow.start(proposal)
+        text = (
+            f"*An email needs a person*: {escape(email.subject) or '(no subject)'}\n"
+            f"From {escape(email.sender)}\n{escape('. '.join(problems))}"
+        )
+        self.deliveries.once(
+            key, lambda: self.slack.post(chosen.emails_channel, text) if problems else None
+        )
 
     def find_cases(self, scheduled_at: str, every_minutes: int) -> None:
         if not self.settings.cases_enabled:
