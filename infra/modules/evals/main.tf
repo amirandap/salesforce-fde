@@ -97,17 +97,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     }
   }
 
-  dynamic "rule" {
-    for_each = ["runs/", "runs-failed/"]
-    content {
-      id     = "forget-${trimsuffix(rule.value, "/")}"
-      status = "Enabled"
-      filter {
-        prefix = rule.value
-      }
-      expiration {
-        days = var.runs_days
-      }
+  rule {
+    id     = "forget-runs"
+    status = "Enabled"
+    filter {
+      prefix = "runs" # and runs-failed
+    }
+    expiration {
+      days = var.runs_days
     }
   }
 
