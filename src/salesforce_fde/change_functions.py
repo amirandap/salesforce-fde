@@ -15,17 +15,16 @@ from typing import Any
 import boto3
 import httpx
 from boto3.dynamodb.types import TypeDeserializer
-from botocore.exceptions import ClientError
 
 from . import case_triage, changes, deal_desk, telemetry
 from .approvals import AlreadyDecided, Proposals, ask, read_click, report
 from .aws import email_of, operating_settings, with_secret
 from .client import SalesforceClient
 from .config import Settings
+from .engine import engine
 from .slack import Slack, is_from_slack
 
 log = logging.getLogger(__name__)
-_OVER = ("TaskTimedOut", "TaskDoesNotExist", "InvalidToken")
 _AUDITED = ("id", "status", "requester", "decided_by", "detail", "updated_at")
 
 
@@ -80,12 +79,7 @@ def _decide(click: dict, record: dict) -> str | None:
         # Saved, but the workflow may not have heard about it. Pressing again tells it.
         if item.get("status") != click["status"]:
             return f"{error}."
-    output = json.dumps({"status": item["status"]})
-    try:
-        boto3.client("stepfunctions").send_task_success(taskToken=item["task_token"], output=output)
-    except ClientError as error:
-        if error.response["Error"]["Code"] not in _OVER:
-            raise
+    if not engine().answer(item, item["status"]):
         return "This proposal is no longer waiting for a decision."
     return None
 

@@ -14,6 +14,7 @@ from . import briefs, call_notes, changes, crm, deal_desk, pipeline, renewals, t
 from .auth import AuthError
 from .client import SalesforceClient, SalesforceError
 from .config import ConfigError
+from .engine import Workflow
 from .llm import Model, ModelError
 
 INSTRUCTIONS = (
@@ -44,7 +45,7 @@ Limit = Annotated[int, Field(ge=1, le=crm.MAX_ROWS, description="Most records to
 def build_server(
     connect: Callable[[], SalesforceClient],
     rules: pipeline.Rules | None = None,
-    workflow: changes.Workflow | None = None,
+    workflow: Workflow | None = None,
     model: Model | None = None,
     renewal_rules: renewals.Rules | None = None,
     offers: frozenset[str] = WITH_MODEL,
@@ -189,7 +190,7 @@ class Proposed(TypedDict):
 def _add_changes(
     server: MCPServer,
     connect: Callable[[], SalesforceClient],
-    workflow: changes.Workflow,
+    workflow: Workflow,
     person: Callable[[], str],
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
@@ -244,7 +245,7 @@ class FromNotes(Proposed):
 def _add_call_notes(
     server: MCPServer,
     connect: Callable[[], SalesforceClient],
-    workflow: changes.Workflow,
+    workflow: Workflow,
     model: Model,
     person: Callable[[], str],
 ) -> None:
@@ -284,7 +285,7 @@ class Drafted(Proposed):
 def _add_deal_notes(
     server: MCPServer,
     connect: Callable[[], SalesforceClient],
-    workflow: changes.Workflow,
+    workflow: Workflow,
     model: Model,
     rules: pipeline.Rules,
     person: Callable[[], str],

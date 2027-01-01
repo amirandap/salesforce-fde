@@ -1,0 +1,114 @@
+# Everything on one machine with Temporal, and nothing on AWS: docker compose up
+# For the tests, only the engines: docker compose --profile test up --wait dynamodb temporal stepfunctions
+
+x-app: &app
+  build:
+    context: .
+    args: { EXTRA: temporal }
+  image: salesforce-fde:temporal
+  restart: unless-stopped
+  depends_on:
+    setup: { condition: service_completed_successfully }
+
+x-common: &common
+  WORKFLOW_ENGINE: temporal
+  TEMPORAL_ADDRESS: temporal:7233
+  TEMPORAL_DATA_KEY: ${TEMPORAL_DATA_KEY:-}
+  SETTINGS_TABLE: settings
+  PROPOSALS_TABLE: proposals
+  DELIVERIES_TABLE: deliveries
+  AWS_ENDPOINT_URL_DYNAMODB: http://dynamodb:8000
+  AWS_DEFAULT_REGION: us-east-1
+  # DynamoDB Local asks for a name and a password, and accepts any.
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+
+x-read: &read
+  SF_DOMAIN: ${SF_DOMAIN:-}
+  SF_CLIENT_ID: ${SF_CLIENT_ID:-}
+  SF_CLIENT_SECRET: ${SF_CLIENT_SECRET:-}
+
+services:
+  temporal:
+    image: temporalio/temporal:1.11.0
+    command: server start-dev --ip 0.0.0.0 --ui-ip 0.0.0.0 --db-filename /data/temporal.db
+    user: root
+    ports: ["127.0.0.1:7233:7233", "127.0.0.1:8233:8233"]
+    volumes: ["temporal:/data"]
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 3s
+      retries: 20
+
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.2
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /data
+    user: root
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["dynamodb:/data"]
+    healthcheck:
+      # Without a signature it answers 400, and that is enough to know that it is up.
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000"]
+      interval: 3s
+      retries: 20
+
+  setup:
+    <<: *app
+    command: setup
+    restart: on-failure
+    environment: { <<: *common }
+    depends_on:
+      temporal: { condition: service_healthy }
+      dynamodb: { condition: service_healthy }
+
+  jobs:
+    <<: *app
+    command: worker jobs
+    environment:
+      <<: [*common, *read]
+      SLACK_TOKEN: ${SLACK_TOKEN:-}
+
+  approvals:
+    <<: *app
+    command: worker approvals
+    environment:
+      <<: *common
+      SLACK_TOKEN: ${SLACK_TOKEN:-}
+
+  # The only one with the credential that can change Salesforce.
+  writer:
+    <<: *app
+    command: worker writer
+    environment:
+      <<: *common
+      SF_DOMAIN: ${SF_DOMAIN:-}
+      SF_CLIENT_ID: ${SF_WRITE_CLIENT_ID:-}
+      SF_CLIENT_SECRET: ${SF_WRITE_CLIENT_SECRET:-}
+
+  # Slack has to reach it, so put a tunnel or a proxy with TLS in front.
+  slack:
+    <<: *app
+    command: slack --host 0.0.0.0
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      <<: *common
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+
+  stepfunctions:
+    profiles: [test]
+    image: amazon/aws-stepfunctions-local:2.0.0
+    network_mode: host
+    environment:
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      LAMBDA_ENDPOINT: http://127.0.0.1:9101
+      DYNAMODB_ENDPOINT: http://127.0.0.1:8000
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8083"]
+      interval: 3s
+      retries: 40
+
+volumes:
+  temporal:
+  dynamodb:

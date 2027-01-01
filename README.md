@@ -247,6 +247,20 @@ Delete the files afterwards. In Bedrock, the account needs access to the model i
 
 Then add people to the Cognito user pool, put whoever runs this in its `admins` group, and open `settings_url` to choose channels and turn things on. MCP clients need the `mcp_url` and `client_ids` outputs. Addresses in the `alarms` variable get an email when something breaks.
 
+### With Temporal, without AWS
+
+Approvals and jobs can run on Temporal instead. On one machine:
+
+```bash
+cp .env.example .env   # fill it in, with TEMPORAL_DATA_KEY=$(openssl rand -hex 32)
+docker compose up --build --detach
+docker compose run --rm -T jobs settings /dev/stdin < team.json
+```
+
+`team.json` has the channels, approvers and times that the settings page has on AWS. Run `docker compose run --rm jobs settings` to see them all. Put a proxy with TLS in front of port 8080 and give Slack `/slack/actions` and `/slack/events`. Runs are at `http://localhost:8233`.
+
+An MCP client starts the server with `docker compose run --rm -T jobs stdio`. It offers the changes that need no model. Notes, emails, cases and questions use Bedrock, so they need AWS credentials in the `jobs` service. [When each one fits](docs/ARCHITECTURE.md#with-temporal).
+
 ### Releases from GitHub
 
 The first deployment is by hand. After it, the Deploy workflow does the rest, without any AWS key stored in GitHub:

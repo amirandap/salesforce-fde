@@ -1,10 +1,8 @@
 """Changes to an opportunity: proposed by an assistant, applied only after a person approves."""
 
-import json
-import re
 import uuid
 from datetime import date
-from typing import Any, NotRequired, TypedDict
+from typing import NotRequired, TypedDict
 
 from . import crm
 from .client import SalesforceClient, SalesforceError
@@ -119,35 +117,3 @@ def apply(client: SalesforceClient, proposal: Proposal) -> tuple[str, str]:
             return "failed", f"Salesforce refused: {error}"
         raise
     return "applied", ""
-
-
-class Workflow:
-    """The Step Functions state machine that waits for a person."""
-
-    def __init__(self, arn: str, steps: Any, approval_hours: int = 24):
-        self._arn = arn
-        self._steps = steps
-        self._wait = approval_hours * 3600
-
-    def start(self, proposal: Proposal) -> None:
-        """Once for each id. Starting it again changes nothing, whatever happened to it."""
-        try:
-            self._steps.start_execution(
-                stateMachineArn=self._arn,
-                name=proposal["id"],
-                input=json.dumps({"proposal": proposal, "wait_seconds": self._wait}),
-            )
-        except self._steps.exceptions.ExecutionAlreadyExists:
-            pass
-
-    def status(self, proposal_id: str) -> str:
-        if not re.fullmatch(r"[0-9a-f]{32}", proposal_id):
-            raise ValueError("Not a proposal id")
-        arn = f"{self._arn.replace(':stateMachine:', ':execution:')}:{proposal_id}"
-        try:
-            run = self._steps.describe_execution(executionArn=arn)
-        except self._steps.exceptions.ExecutionDoesNotExist:
-            raise ValueError(f"No proposal with id {proposal_id}") from None
-        if run["status"] == "RUNNING":
-            return "in progress"
-        return json.loads(run["output"])["status"] if run["status"] == "SUCCEEDED" else "failed"

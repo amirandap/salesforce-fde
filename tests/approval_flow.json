@@ -1,0 +1,275 @@
+{
+  "Comment": "Holds a change to Salesforce until a person approves it",
+  "StartAt": "AskForApproval",
+  "States": {
+    "ApplyChange": {
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "MarkFailed",
+          "ResultPath": "$.error"
+        }
+      ],
+      "Next": "Report",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:123456789012:function:writer",
+        "Payload": {
+          "id.$": "$.proposal.id"
+        }
+      },
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "ResultPath": "$.result",
+      "ResultSelector": {
+        "status.$": "$.Payload.status"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "PermissionError"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "BackoffRate": 2,
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 10,
+          "JitterStrategy": "FULL",
+          "MaxAttempts": 5,
+          "MaxDelaySeconds": 300
+        }
+      ],
+      "TimeoutSeconds": 120,
+      "Type": "Task"
+    },
+    "AskForApproval": {
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.Timeout"
+          ],
+          "Next": "MarkExpired",
+          "ResultPath": "$.error"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "MarkFailed",
+          "ResultPath": "$.error"
+        }
+      ],
+      "Next": "Decided",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:123456789012:function:approvals",
+        "Payload": {
+          "proposal.$": "$.proposal",
+          "task_token.$": "$$.Task.Token"
+        }
+      },
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "ResultPath": "$.decision",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.Timeout"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "BackoffRate": 2,
+          "ErrorEquals": [
+            "Lambda.ClientExecutionTimeoutException",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "SlackError",
+            "ClientError"
+          ],
+          "IntervalSeconds": 5,
+          "JitterStrategy": "FULL",
+          "MaxAttempts": 4
+        }
+      ],
+      "TimeoutSecondsPath": "$.wait_seconds",
+      "Type": "Task"
+    },
+    "Decided": {
+      "Choices": [
+        {
+          "Next": "ApplyChange",
+          "StringEquals": "approved",
+          "Variable": "$.decision.status"
+        }
+      ],
+      "Default": "Rejected",
+      "Type": "Choice"
+    },
+    "Done": {
+      "OutputPath": "$.result",
+      "Type": "Succeed"
+    },
+    "Ended": {
+      "Choices": [
+        {
+          "Next": "NotApplied",
+          "StringEquals": "failed",
+          "Variable": "$.result.status"
+        }
+      ],
+      "Default": "Done",
+      "Type": "Choice"
+    },
+    "MarkExpired": {
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "NeverAsked",
+          "ResultPath": "$.unsaved"
+        }
+      ],
+      "Next": "Report",
+      "Parameters": {
+        "ConditionExpression": "attribute_exists(id)",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":now": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":status": {
+            "S": "expired"
+          }
+        },
+        "Key": {
+          "id": {
+            "S.$": "$.proposal.id"
+          }
+        },
+        "TableName": "proposals",
+        "UpdateExpression": "SET #status = :status, updated_at = :now"
+      },
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "ResultPath": "$.result",
+      "ResultSelector": {
+        "status": "expired"
+      },
+      "Retry": [
+        {
+          "BackoffRate": 2,
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3
+        }
+      ],
+      "Type": "Task"
+    },
+    "MarkFailed": {
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "NeverAsked",
+          "ResultPath": "$.unsaved"
+        }
+      ],
+      "Next": "Report",
+      "Parameters": {
+        "ConditionExpression": "attribute_exists(id)",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":now": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":status": {
+            "S": "failed"
+          }
+        },
+        "Key": {
+          "id": {
+            "S.$": "$.proposal.id"
+          }
+        },
+        "TableName": "proposals",
+        "UpdateExpression": "SET #status = :status, updated_at = :now"
+      },
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "ResultPath": "$.result",
+      "ResultSelector": {
+        "status": "failed"
+      },
+      "Retry": [
+        {
+          "BackoffRate": 2,
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3
+        }
+      ],
+      "Type": "Task"
+    },
+    "NeverAsked": {
+      "Cause": "The proposal could not be posted for approval",
+      "Error": "NeverAsked",
+      "Type": "Fail"
+    },
+    "NotApplied": {
+      "Cause": "The proposal has the reason",
+      "Error": "NotApplied",
+      "Type": "Fail"
+    },
+    "Rejected": {
+      "Next": "Report",
+      "Result": {
+        "status": "rejected"
+      },
+      "ResultPath": "$.result",
+      "Type": "Pass"
+    },
+    "Report": {
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "Ended",
+          "ResultPath": "$.unreported"
+        }
+      ],
+      "Next": "Ended",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:123456789012:function:approvals",
+        "Payload": {
+          "proposal.$": "$.proposal"
+        }
+      },
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "ResultPath": null,
+      "Retry": [
+        {
+          "BackoffRate": 2,
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 4
+        }
+      ],
+      "Type": "Task"
+    }
+  }
+}

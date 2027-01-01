@@ -83,6 +83,27 @@ Every status change goes from the table to S3 through its stream, under Object L
 
 The work is short and arrives in bursts, and the only long part is waiting for a person. Step Functions keeps that wait, its retries and its timeout outside the code, and shows each run step by step. A workflow engine with its own workers would add servers to run and patch for no gain here. It would earn its place with steps longer than 15 minutes, a rate high enough to keep machines busy, or workflows that must run outside AWS. Then the workers would fit on ECS Fargate, scaled by queue depth.
 
+### With Temporal
+
+`WORKFLOW_ENGINE=temporal` keeps the approvals and the jobs in Temporal, for a team that already runs it or is not on AWS. AWS is the default. It is chosen when deploying: a run that is waiting ends where it started.
+
+| | Step Functions and SQS | Temporal |
+|---|---|---|
+| Good for | Short work in bursts, on AWS | A team with Temporal, another cloud, steps longer than 15 minutes |
+| To keep running | Nothing | The workers, and the server or a Temporal Cloud account |
+| Cost at rest | Cents | The machines. Temporal Cloud lists $50 per million actions, as of January 2027 |
+| The flow is | JSON in Terraform | Python, in `temporal/workflows.py` |
+| A new version and the runs that wait | They keep the definition they started with | They are replayed with the new code, so a change in the steps goes behind `workflow.patched` |
+| Same person, several questions | In order | At the same time |
+| Text of the CRM at rest | Encrypted with the customer key | Encrypted before it leaves the process, with `TEMPORAL_DATA_KEY` |
+| Dashboard, alarms and canaries | In `infra/` | Not written. Failed runs show in Temporal |
+
+`engine.py` has the contract. `tests/test_engines.py` runs the same cases on both, against Step Functions Local and a real Temporal server: one start, two people clicking at once, nobody answering, an outage in the middle and a change that could not be written. The definition of Step Functions it uses is a copy, and a Terraform test fails when it stops being equal. For Temporal it also turns the workers off while a change waits.
+
+Each queue has its worker and its credentials. Only the one of `writer` can change Salesforce, and the one that talks to Slack gets no Salesforce credential. The state of proposals and settings stays in DynamoDB, which outside AWS can be DynamoDB Local. That one is for a single machine, so a serious deployment needs a real table. The model is still Bedrock.
+
+Losing `TEMPORAL_DATA_KEY` means losing what is waiting. There is one key and no rotation yet.
+
 ## Call notes
 
 The model runs inside the request, with one try and a 24 second limit, because API Gateway gives up at 30. It gets the notes, the current values of the deal and the open stages of the org. It answers by calling a tool that writes nothing, and the code checks each value against its quote before proposing it.

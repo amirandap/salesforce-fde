@@ -16,9 +16,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
 from . import renewals
-from .changes import Workflow
 from .client import SalesforceClient
 from .config import ConfigError
+from .engine import Workflow
 from .llm import Model
 from .pipeline import Rules
 from .server import WITH_MODEL, build_server

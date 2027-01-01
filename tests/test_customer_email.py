@@ -8,9 +8,9 @@ from pydantic import ValidationError
 from evals.run import _FixedDate
 from evals.sample_org import SampleOrg
 from salesforce_fde import call_notes, crm, customer_email
-from salesforce_fde.changes import Workflow
 from salesforce_fde.customer_email import Mail, NeedsPerson, newest, propose
 from salesforce_fde.deliveries import Deliveries
+from salesforce_fde.engine import StepFunctions
 from salesforce_fde.jobs import Jobs
 from salesforce_fde.llm import ModelError, ToolCall
 from salesforce_fde.operating import Operating
@@ -93,7 +93,7 @@ def world(aws):
 
         def run(self, settings=SETTINGS, **more):
             deliveries = Deliveries(boto3.resource("dynamodb").Table("deliveries"))
-            workflow = Workflow("arn", self.steps)
+            workflow = StepFunctions("arn", self.steps)
             jobs = Jobs(
                 SampleOrg(), self.slack, settings, lambda *_: None, deliveries, workflow, self.model
             )

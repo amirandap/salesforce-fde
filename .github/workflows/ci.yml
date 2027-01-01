@@ -20,7 +20,11 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e '.[dev]'
       - run: ruff check .
+      - name: Start the two workflow engines
+        run: docker compose --profile test up --wait dynamodb temporal stepfunctions
       - run: pytest
+        env:
+          TEST_ENGINES: "1"
       - run: python -m evals.run
 
   image:

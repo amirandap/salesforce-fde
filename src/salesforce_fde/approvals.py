@@ -72,6 +72,21 @@ class Proposals:
     def finish(self, proposal_id: str, status: str, detail: str) -> dict:
         return self._move(proposal_id, "approved", status, detail=detail)
 
+    def end(self, proposal_id: str, status: str) -> str:
+        """Close one that stopped before its time, and return how it stands. Nothing moves one
+        that already ended, and a decision that arrived first beats the end of the wait."""
+        item = self.get(proposal_id)
+        before = item.get("status")
+        open_to = ("pending", "approved") if status == "failed" else ("pending",)
+        if before not in open_to:
+            return before or status  # it was never saved when asking failed before that
+        try:
+            return self._move(proposal_id, before, status)["status"]
+        except AlreadyDecided as error:
+            if status == "failed" and error.item["status"] == "approved":
+                return self._move(proposal_id, "approved", status)["status"]
+            return error.item["status"]
+
     def _move(self, proposal_id: str, before: str, after: str, **fields: str) -> dict:
         fields["updated_at"] = _now()
         sets = ", ".join(f"{name} = :{name}" for name in fields)
