@@ -2,7 +2,8 @@
 
 `pipeline_summary` posts Pipeline Watch and `renewal_radar` the contracts at risk. Both are called
 every hour and work in the one the team chose. `find_meetings` looks for meetings about to start
-and queues a `meeting_brief` for each one, so one that fails is retried alone.
+and queues a `meeting_brief` for each one, so one that fails is retried alone. `customer_email`
+comes from the intake of email, and ends as a proposed change or in the hands of a person.
 """
 
 from collections.abc import Callable
@@ -10,9 +11,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import briefs, crm, pipeline, renewals
+from . import briefs, crm, customer_email, pipeline, renewals
+from .changes import Workflow
 from .client import SalesforceClient
 from .deliveries import Deliveries
+from .llm import Model
 from .operating import DAYS, Operating
 from .slack import Slack, clock, escape
 
@@ -26,6 +29,8 @@ class Jobs:
     settings: Operating
     enqueue: Callable[[dict, str], None]
     deliveries: Deliveries
+    workflow: Workflow | None = None
+    model: Model | None = None
 
     def run(self, message: dict) -> None:
         jobs = {
@@ -33,6 +38,7 @@ class Jobs:
             "renewal_radar": self.renewal_radar,
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
+            "customer_email": self.customer_email,
         }
         arguments = dict(message)
         name = arguments.pop("job", None)
@@ -96,6 +102,23 @@ class Jobs:
         self.deliveries.once(
             f"brief {event_id} {meeting['StartDateTime']}", lambda: self.slack.post(channel, text)
         )
+
+    def customer_email(self, mail: dict) -> None:
+        if not self.settings.emails_enabled:
+            return
+        email = customer_email.Mail.model_validate(mail)
+        try:
+            proposal = customer_email.propose(self.salesforce, self.model, email)
+        except customer_email.NeedsPerson as problem:
+            text = (
+                f"*An email needs a person*: {escape(email.subject) or '(no subject)'}\n"
+                f"From {escape(email.sender)}\n{escape(str(problem))}"
+            )
+            self.deliveries.once(
+                f"email {email.id}", lambda: self.slack.post(self.settings.emails_channel, text)
+            )
+            return
+        self.workflow.start(proposal)
 
 
 def brief_text(meeting: dict, brief: briefs.Brief) -> str:

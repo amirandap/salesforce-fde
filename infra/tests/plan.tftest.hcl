@@ -254,7 +254,7 @@ run "a_role_can_only_call_the_chosen_model" {
     model = { id = "global.anthropic.claude-opus-5-5", input_price = 4, output_price = 20 }
   }
   assert {
-    condition     = [for name, function in local.functions : name if can(function.can.CallTheModel)] == ["mcp"]
+    condition     = [for name, function in local.functions : name if can(function.can.CallTheModel)] == ["jobs", "mcp"]
     error_message = "Only the server that offers call notes needs a model."
   }
   assert {

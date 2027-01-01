@@ -114,11 +114,15 @@ class Workflow:
         self._wait = approval_hours * 3600
 
     def start(self, proposal: Proposal) -> None:
-        self._steps.start_execution(
-            stateMachineArn=self._arn,
-            name=proposal["id"],
-            input=json.dumps({"proposal": proposal, "wait_seconds": self._wait}),
-        )
+        """Once for each id. Starting it again changes nothing, whatever happened to it."""
+        try:
+            self._steps.start_execution(
+                stateMachineArn=self._arn,
+                name=proposal["id"],
+                input=json.dumps({"proposal": proposal, "wait_seconds": self._wait}),
+            )
+        except self._steps.exceptions.ExecutionAlreadyExists:
+            pass
 
     def status(self, proposal_id: str) -> str:
         if not re.fullmatch(r"[0-9a-f]{32}", proposal_id):

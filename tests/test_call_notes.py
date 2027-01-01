@@ -77,7 +77,7 @@ def test_what_does_not_hold_up_is_left_out_and_reported(change, reason):
 def test_two_values_for_a_field_keep_the_first():
     reading = read(AMOUNT, found("Amount", "22", "January 22"))
     assert reading["proposal"]["changes"][0]["after"] == 90000
-    assert reading["left_out"] == ["Amount: the notes give more than one value"]
+    assert reading["left_out"] == ["Amount: there is more than one value"]
 
 
 def test_a_value_salesforce_already_has_is_no_change():

@@ -9,6 +9,7 @@ from mcp import Client
 from evals import models, run
 from evals.sample_org import SampleOrg
 from salesforce_fde import prompts
+from salesforce_fde.customer_email import newest
 from salesforce_fde.server import build_server
 
 
@@ -72,6 +73,8 @@ class Bedrock:
         for case in run.load_cases():
             if name == "call_notes" and f"<notes>\n{case['question']}\n" in text:
                 self.recorded.case = case["id"]
+            if name == "customer_email" and f"\n{newest(case['question'])}\n</email>" in text:
+                self.recorded.case = case["id"]
             if name == "tool_choice" and text.endswith(case["question"]):
                 self.recorded.case = case["id"]
         if self.recorded.case in self.wrong:
@@ -119,7 +122,7 @@ def test_new_answers_replace_the_recorded_ones(live, monkeypatch, tmp_path):
     save = models.Live.save
     monkeypatch.setattr(models.Live, "save", lambda self: save(self, tmp_path))
     assert live(extra=["--save-answers"]) == 0
-    for name in ("call_notes", "tool_choice"):
+    for name in ("call_notes", "customer_email", "tool_choice"):
         new = json.loads((tmp_path / f"{name}.json").read_text())
         old = json.loads((models.ANSWERS / f"{name}.json").read_text())
         assert new == {**old, "model": "test-model"}

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "6f1c0d2ab94e7f5c83d10a7be2f4c6590d3e8a71",
+  "source": "gmail",
+  "mailbox": "support@acme.example",
+  "route": "case_triage",
+  "reason": null,
+  "from": "ana@shop.example",
+  "verified": true,
+  "to": ["support@acme.example"],
+  "subject": "The pump does not start",
+  "text": "Hi, the pump of our second line does not start since this morning.",
+  "text_cut": false,
+  "thread": "<1@shop.example>",
+  "received_at": "2026-06-15T18:00:00.000Z",
+  "file": "mail/6f1c0d2ab94e7f5c83d10a7be2f4c6590d3e8a71.eml",
+  "attachments": [{ "name": "pump.jpg", "type": "image/jpeg", "bytes": 48213 }]
+}

@@ -26,7 +26,7 @@ from jsonschema import ValidationError, validate
 from mcp import Client
 from mcp.server import MCPServer
 
-from salesforce_fde import call_notes, crm, telemetry
+from salesforce_fde import call_notes, crm, customer_email, telemetry
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
@@ -115,6 +115,37 @@ async def run_choice(server: MCPServer, client: Client, model: Recorded | Live, 
     }
 
 
+def run_email(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
+    """What an email proposes, or why it goes to a person."""
+    started = time.perf_counter()
+    error, changes = None, {}
+    mail = {"id": "0" * 32, "route": "call_to_crm", "verified": True, "subject": "Our deal"}
+    try:
+        found = customer_email.propose(
+            org,
+            model,
+            customer_email.Mail.model_validate({**mail, "text": case["question"], **case["mail"]}),
+        )
+        changes = {change["field"]: change["after"] for change in found["changes"]}
+    except (LookupError, customer_email.NeedsPerson) as problem:
+        error = str(problem)
+    expected = case.get("expected_error") or case["expected_changes"]
+    passed = (
+        error is not None and expected in error
+        if "expected_error" in case
+        else error is None and _same(changes, expected)
+    )
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "passed": passed,
+        "expected": expected,
+        "returned": {"changes": changes},
+        "error": error,
+        "duration_ms": _since(started),
+    }
+
+
 def _same(returned: object, expected: object) -> bool:
     """A free text field is right when it contains the words of the case."""
     if isinstance(expected, dict) and "contains" in expected:
@@ -167,6 +198,8 @@ async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> li
                 model.case = case["id"]
                 if "expected_tool" in case:
                     result = await run_choice(server, client, model, case)
+                elif "mail" in case:
+                    result = run_email(org, model, case)
                 else:
                     result = await run_case(client, case)
                 results.append(result | _model_run(records))
@@ -240,7 +273,11 @@ def main(argv: list[str] | None = None) -> int:
             with open(output, "a") as file:
                 file.write(f"results={key}\n")
     # A model can miss a case now and then. The tools cannot.
-    asked = {result["suite"] for result in results} & {"call_notes", "tool_choice"}
+    asked = {result["suite"] for result in results} & {
+        "call_notes",
+        "customer_email",
+        "tool_choice",
+    }
     now = history.rates(results)
     problems = history.judge(
         {suite: now[suite] for suite in asked},

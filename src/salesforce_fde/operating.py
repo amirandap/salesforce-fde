@@ -48,6 +48,8 @@ class Operating(BaseModel):
     approvers: list[Person] = Field(default=[], max_length=50)
     approval_hours: int = Field(24, ge=1, le=168)
     call_notes_enabled: bool = False
+    emails_enabled: bool = False
+    emails_channel: Channel | None = None
 
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
@@ -79,13 +81,15 @@ def parse(values: dict) -> Operating:
             {str(e["loc"][0]): _HINTS.get(e["type"], e["msg"]) for e in error.errors()}
         ) from None
     problems = {}
-    for name in ("summary", "renewals", "briefs", "approvals"):
+    for name in ("summary", "renewals", "briefs", "approvals", "emails"):
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
     if settings.approvals_enabled and not settings.approvers:
         problems["approvers"] = "Someone has to be able to approve"
     if settings.call_notes_enabled and not settings.approvals_enabled:
         problems["call_notes_enabled"] = "Turn on proposed changes first"
+    if settings.emails_enabled and not settings.approvals_enabled:
+        problems["emails_enabled"] = "Turn on proposed changes first"
     if settings.timezone not in available_timezones():
         problems["timezone"] = "Use a name like America/New_York"
     if problems:

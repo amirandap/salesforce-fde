@@ -50,6 +50,12 @@ def list_contacts(client: SalesforceClient, account_id: str, limit: int = 50) ->
     return _select(client, CONTACT_FIELDS, "Contact", where, "Name ASC", limit)
 
 
+def find_contacts(client: SalesforceClient, email: str) -> list[dict]:
+    """Everyone with exactly this address, and the account of each one."""
+    where = [f"Email = {soql.text(email)}"]
+    return _select(client, f"{CONTACT_FIELDS}, AccountId", "Contact", where, "Name ASC", 50)
+
+
 def list_opportunities(
     client: SalesforceClient,
     account_id: str | None = None,

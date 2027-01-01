@@ -62,7 +62,13 @@ def jobs(event: dict, context: Any) -> None:
 
     slack = Slack.from_env(with_secret(os.environ, source="SLACK_SECRET_ARN"))
     deliveries = Deliveries(boto3.resource("dynamodb").Table(os.environ["DELIVERIES_TABLE"]))
-    worker = Jobs(connect(), slack, operating_settings().current(), enqueue, deliveries)
+    chosen = operating_settings().current()
+    workflow = model = None
+    if chosen.emails_enabled:
+        arn = os.environ["CHANGES_WORKFLOW_ARN"]
+        workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
+        model = Bedrock.from_env(os.environ)
+    worker = Jobs(connect(), slack, chosen, enqueue, deliveries, workflow, model)
     for record in event["Records"]:
         message = json.loads(record["body"])
         with telemetry.operation(f"job.{message.get('job')}"):

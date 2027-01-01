@@ -25,6 +25,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Approved changes | An assistant proposes an update, a person approves it in Slack, then it is written | Done |
 | Settings page | Channels, approvers, times and limits, with history | Done |
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Done |
+| Customer email | Turns an email of a customer into a proposed update, or hands it to a person | Done, needs an intake |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Planned |
 | Ask Your CRM | Read-only questions from Slack | Planned |
 | Case Triage | Classifies support cases and drafts the reply | Planned |
@@ -91,6 +92,12 @@ Paste what you wrote during a call. A model in Amazon Bedrock looks for a new ne
 
 What fails a check is left out, and the assistant is told which part and why. The rest becomes a normal proposal, with the quotes as its reason, and waits for approval like any other. The model has no access to Salesforce.
 
+## Customer email
+
+An email of a customer can change a deal too. It becomes a proposed change only when everything is clear: the sender is verified, one account has a contact with that address, that account has one open deal, and the quotes pass the same checks as call notes. Otherwise it goes to a channel with the reason, and a person takes it. Older messages quoted below are not read, because a price that we offered is not one that the customer accepted.
+
+The jobs queue takes each email as `{"job": "customer_email", "mail": {...}}`, with the fields of `tests/mail_message.json`. Something has to put it there: receive the email, check who sent it with DMARC and drop the repeated ones. This repository does not include that part yet. The id of the email is the id of the proposal, so a repeated message proposes nothing new.
+
 ## Settings
 
 An administrator changes these at `/settings`, without a deployment: which features are on, their Slack channels, who can approve and for how long, the day, hour and time zone of the weekly reports, how early briefs go out, and when a deal or a renewal needs attention. Everything starts turned off.
@@ -152,7 +159,7 @@ python -m evals.run
 
 The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool and every prompt needs at least one or the tests fail.
 
-Two suites need a model: `call_notes` reads notes and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
+Three suites need a model: `call_notes` reads notes, `customer_email` reads emails and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
 
 ```bash
 export MODEL_ID=us.anthropic.claude-opus-5-5 MODEL_INPUT_PRICE=4.4 MODEL_OUTPUT_PRICE=22

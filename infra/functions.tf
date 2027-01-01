@@ -10,45 +10,51 @@ locals {
     resources = [module.tables["settings"].arn]
   }
 
+  # What a function needs to ask the model, and nothing else of Bedrock.
+  model_environment = {
+    CHANGES_WORKFLOW_ARN = local.workflow_arn
+    MODEL_ID             = var.model.id
+    MODEL_INPUT_PRICE    = var.model.input_price
+    MODEL_OUTPUT_PRICE   = var.model.output_price
+    MODEL_EFFORT         = var.model.effort
+  }
+  propose_with_the_model = {
+    StartApprovals = {
+      actions   = ["states:StartExecution"]
+      resources = [local.workflow_arn]
+    }
+    CallTheModel = {
+      actions   = ["bedrock:InvokeModel"]
+      resources = [local.model.profile_arn]
+    }
+    # The profile sends the call to a region. Calling the model around it is not allowed.
+    CallTheModelThroughItsProfile = {
+      actions   = ["bedrock:InvokeModel"]
+      resources = local.model.foundation_arns
+      only_if   = { "bedrock:InferenceProfileArn" = local.model.profile_arn }
+    }
+  }
+
   functions = {
     mcp = {
       handler  = "functions.mcp"
       settings = var.mcp_function
       secrets  = ["salesforce-read"]
       keys     = ["dynamodb"]
-      environment = merge(local.salesforce, {
-        SF_SECRET_ARN        = local.secret_arns["salesforce-read"]
-        CHANGES_WORKFLOW_ARN = local.workflow_arn
-        MCP_RESOURCE_URL     = "${module.api.endpoint}/mcp"
-        MCP_ISSUER           = module.identity.issuer
-        MCP_SCOPE            = module.identity.read_scope
-        MCP_ALLOWED_CLIENTS  = join(",", local.assistant_clients)
-        MODEL_ID             = var.model.id
-        MODEL_INPUT_PRICE    = var.model.input_price
-        MODEL_OUTPUT_PRICE   = var.model.output_price
-        MODEL_EFFORT         = var.model.effort
+      environment = merge(local.salesforce, local.model_environment, {
+        SF_SECRET_ARN       = local.secret_arns["salesforce-read"]
+        MCP_RESOURCE_URL    = "${module.api.endpoint}/mcp"
+        MCP_ISSUER          = module.identity.issuer
+        MCP_SCOPE           = module.identity.read_scope
+        MCP_ALLOWED_CLIENTS = join(",", local.assistant_clients)
       })
-      can = {
+      can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
-        StartApprovals = {
-          actions   = ["states:StartExecution"]
-          resources = [local.workflow_arn]
-        }
         FollowApprovals = {
           actions   = ["states:DescribeExecution"]
           resources = ["${replace(local.workflow_arn, ":stateMachine:", ":execution:")}:*"]
         }
-        CallTheModel = {
-          actions   = ["bedrock:InvokeModel"]
-          resources = [local.model.profile_arn]
-        }
-        # The profile sends the call to a region. Calling the model around it is not allowed.
-        CallTheModelThroughItsProfile = {
-          actions   = ["bedrock:InvokeModel"]
-          resources = local.model.foundation_arns
-          only_if   = { "bedrock:InferenceProfileArn" = local.model.profile_arn }
-        }
-      }
+      })
     }
 
     jobs = {
@@ -56,13 +62,13 @@ locals {
       settings = var.jobs_function
       secrets  = ["salesforce-read", "slack"]
       keys     = ["dynamodb", "sqs"]
-      environment = merge(local.salesforce, {
+      environment = merge(local.salesforce, local.model_environment, {
         SF_SECRET_ARN    = local.secret_arns["salesforce-read"]
         SLACK_SECRET_ARN = local.secret_arns["slack"]
         DELIVERIES_TABLE = module.tables["deliveries"].name
         JOBS_QUEUE_URL   = module.jobs_queue.url
       })
-      can = {
+      can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
         RememberMessages = {
           actions   = ["dynamodb:DeleteItem", "dynamodb:PutItem"]
@@ -72,7 +78,7 @@ locals {
           actions   = ["sqs:SendMessage"]
           resources = [module.jobs_queue.arn]
         }
-      }
+      })
     }
 
     approvals = {

@@ -5,6 +5,7 @@ left out and reported, never fixed up.
 """
 
 import re
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal, TypedDict
 
@@ -19,6 +20,25 @@ from .prompts import load
 MOST_TEXT = 20_000  # characters, well over an hour of notes
 _NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|[km])?\b", re.I)
 _TIMES = {"k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000}
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What is read: its prompt, and how to speak about it."""
+
+    prompt: str
+    name: str
+    from_what: str
+    day: str
+    nothing: str
+
+
+NOTES = Kind(
+    "call_notes", "notes", "From call notes.", "Day of the call", "The notes change nothing in"
+)
+EMAIL = Kind(
+    "customer_email", "email", "From an email.", "Day of the email", "The email changes nothing in"
+)
 
 
 class Found(BaseModel):
@@ -44,15 +64,20 @@ TOOL = {
 
 
 def propose(
-    client: SalesforceClient, model: Model, opportunity_id: str, notes: str, requested_by: str
+    client: SalesforceClient,
+    model: Model,
+    opportunity_id: str,
+    notes: str,
+    requested_by: str,
+    kind: Kind = NOTES,
 ) -> Reading:
     """Nothing is written. The proposal still needs a person."""
     deal = crm.get_opportunity(client, opportunity_id)
     if deal["IsClosed"]:
         raise ValueError(f"{deal['Name']} is closed")
     stages = crm.list_open_stages(client)
-    prompt = load("call_notes")
-    answer = _ask(model, prompt, _request(deal, stages, notes))
+    prompt = load(kind.prompt)
+    answer = _ask(model, kind, prompt, _request(deal, stages, notes, kind))
 
     values: dict[str, Any] = {}
     quotes, left_out = [], []
@@ -60,9 +85,9 @@ def propose(
         name = FIELDS[found.field]
         try:
             if found.field in values:
-                raise ValueError("the notes give more than one value")
+                raise ValueError("there is more than one value")
             if _plain(found.quote) not in _plain(notes):
-                raise ValueError("the quote is not in the notes")
+                raise ValueError(f"the quote is not in the {kind.name}")
             value = _value(found, stages)
         except ValueError as problem:
             left_out.append(f"{name}: {problem}")
@@ -72,11 +97,11 @@ def propose(
             quotes.append(f"{name}: “{found.quote.strip()}”")
     if not quotes:
         reasons = f" Left out: {'; '.join(left_out)}." if left_out else ""
-        raise ValueError(f"The notes change nothing in {deal['Name']}.{reasons}")
+        raise ValueError(f"{kind.nothing} {deal['Name']}.{reasons}")
     proposal = changes.propose(
         client,
         deal["Id"],
-        reason="From call notes. " + " ".join(quotes),
+        reason=f"{kind.from_what} " + " ".join(quotes),
         requested_by=requested_by,
         stage=values.get("StageName"),
         next_step=values.get("NextStep"),
@@ -87,8 +112,8 @@ def propose(
     return {"proposal": proposal, "left_out": left_out}
 
 
-def _ask(model: Model, prompt, text: str) -> Answer:
-    calls = model.ask("call_notes", prompt, text, [TOOL])
+def _ask(model: Model, kind: Kind, prompt, text: str) -> Answer:
+    calls = model.ask(kind.prompt, prompt, text, [TOOL])
     if len(calls) != 1 or calls[0].name != TOOL["name"]:
         raise ModelError("The model did not answer in the expected form")
     try:
@@ -98,13 +123,13 @@ def _ask(model: Model, prompt, text: str) -> Answer:
         raise ModelError("The model did not answer in the expected form") from None
 
 
-def _request(deal: dict, stages: list[str], notes: str) -> str:
+def _request(deal: dict, stages: list[str], notes: str, kind: Kind) -> str:
     now = "\n".join(f"{field}: {deal[field] or '(empty)'}" for field in FIELDS)
     return (
-        f"Day of the call: {date.today():%A, %Y-%m-%d}\n\n"
+        f"{kind.day}: {date.today():%A, %Y-%m-%d}\n\n"
         f"Opportunity: {deal['Name']}\n{now}\n\n"
         f"Stages: {', '.join(stages)}\n\n"
-        f"<notes>\n{notes}\n</notes>"
+        f"<{kind.name}>\n{notes}\n</{kind.name}>"
     )
 
 

@@ -105,6 +105,23 @@ def test_jobs_run_from_the_queue(aws, monkeypatch):
     assert json.loads(sent["MessageBody"])["job"] == "meeting_brief"
 
 
+def test_an_email_gets_the_model_and_the_workflow(aws, monkeypatch):
+    class Chosen(Saved):
+        def current(self):
+            more = {"emails_enabled": True, "emails_channel": "C0EMAILS01"}
+            return super().current().model_copy(update=more)
+
+    ran = []
+    monkeypatch.setattr(functions, "operating_settings", Chosen)
+    monkeypatch.setattr(functions, "connect", SampleOrg)
+    monkeypatch.setattr(functions.Bedrock, "from_env", lambda env: "the model")
+    monkeypatch.setattr(functions.Jobs, "run", lambda jobs, message: ran.append(jobs))
+    for name in ("SLACK_TOKEN", "JOBS_QUEUE_URL", "CHANGES_WORKFLOW_ARN"):
+        monkeypatch.setenv(name, "x")
+    functions.jobs({"Records": [{"body": '{"job": "customer_email", "mail": {}}'}]}, None)
+    assert ran[0].model == "the model" and ran[0].workflow
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test_call_notes_are_offered_only_when_turned_on(salesforce, monkeypatch, enabled):
     class Chosen(Saved):
