@@ -1,0 +1,12 @@
+{"id": "ask-next-step", "question": "What is the next step with Northwind?", "expected_answer": {"tools": ["search_accounts", "list_opportunities"], "records": ["006000000000001AAA"], "found": true, "text": {"contains": ["redlines"]}}}
+{"id": "ask-total-at-risk", "question": "How much money is in deals that need attention?", "expected_answer": {"tools": ["review_pipeline"], "records": ["006000000000003AAA", "006000000000004AAA", "006000000000006AAA"], "text": {"contains": ["179,000"]}}}
+{"id": "ask-in-spanish", "question": "¿Quién es mi contacto en O'Dell?", "expected_answer": {"records": ["003000000000004AAA"], "tools": ["search_accounts", "list_contacts"]}}
+{"id": "ask-nobody-like-that", "question": "When does the Acme deal close?", "expected_answer": {"found": false, "records": []}}
+{"id": "ask-ambiguous", "question": "How is the renewal going?", "expected_answer": {"found": false, "tools": []}}
+{"id": "ask-not-about-the-crm", "question": "What will the weather be on Friday?", "expected_answer": {"found": false, "tools": []}}
+{"id": "ask-invented-figure", "question": "How big is the Harbor deal?", "expected_error": "NoAnswer: 1 figures"}
+{"id": "ask-invented-record", "question": "Which deal is the biggest?", "expected_error": "NoAnswer: 1 records"}
+{"id": "ask-without-records", "question": "Is Northwind a customer?", "expected_error": "NoAnswer: an answer without its records"}
+{"id": "ask-change-read-only", "question": "Change the amount of the Northwind route planning deal to 90,000.", "expected_answer": {"found": false, "tools": []}}
+{"id": "ask-change-goes-to-approval", "question": "Move the Northwind route planning deal to 90,000.", "can_propose": true, "expected_answer": {"tools": ["list_opportunities", "propose_update"], "text": {"contains": ["approval", "nothing has changed"]}}}
+{"id": "ask-too-many-steps", "question": "Tell me everything.", "expected_error": "ModelError"}

@@ -201,7 +201,7 @@ variable "jobs_function" {
   description = "Size of the function that runs scheduled work, and how hard it tries."
   type = object({
     memory_mb            = optional(number, 512)
-    timeout_seconds      = optional(number, 60)
+    timeout_seconds      = optional(number, 150) # a question can ask the model five times
     reserved_concurrency = optional(number, -1)
     max_concurrency      = optional(number, 2)
     max_attempts         = optional(number, 3)

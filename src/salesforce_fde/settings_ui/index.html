@@ -53,6 +53,14 @@
     <label>Channel for emails that need a person <input name="emails_channel" placeholder="C0123456789" autocomplete="off"></label>
   </fieldset>
   <fieldset>
+    <legend>Questions in Slack</legend>
+    <label class="switch"><input type="checkbox" name="questions_enabled"> Answer questions about Salesforce. The question and the records it needs are sent to a model in Amazon Bedrock</label>
+    <label>Channels where anyone can ask, one per line. They all see what the connected Salesforce user sees <textarea name="questions_channels" rows="2" placeholder="C0123456789"></textarea></label>
+    <label>People who can ask in a direct message, one Slack member id per line <textarea name="questions_people" rows="2" placeholder="U0123456789"></textarea></label>
+    <label>Questions per person in a day <input type="number" name="questions_per_person" min="1" max="500"></label>
+    <label>Questions in a day <input type="number" name="questions_per_day" min="1" max="5000"></label>
+  </fieldset>
+  <fieldset>
     <legend>When a deal needs attention</legend>
     <label>Days without activity <input type="number" name="idle_days" min="1" max="365"></label>
     <label>Days before closing when a next step is required <input type="number" name="closing_days" min="1" max="365"></label>

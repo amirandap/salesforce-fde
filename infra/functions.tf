@@ -71,7 +71,7 @@ locals {
       can = merge(local.propose_with_the_model, {
         ReadSettings = local.read_settings
         RememberMessages = {
-          actions   = ["dynamodb:DeleteItem", "dynamodb:PutItem"]
+          actions   = ["dynamodb:DeleteItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
           resources = [module.tables["deliveries"].arn]
         }
         QueueJobs = {
@@ -124,6 +124,24 @@ locals {
         AnswerWorkflow = {
           actions   = ["states:SendTaskSuccess"]
           resources = ["*"]
+        }
+      }
+    }
+
+    # Open to the internet too. It only checks that Slack sent it and puts it in the queue.
+    questions = {
+      handler  = "functions.questions"
+      settings = var.change_functions
+      secrets  = ["slack-signing"]
+      keys     = ["sqs"]
+      environment = {
+        SLACK_SIGNING_SECRET_ARN = local.secret_arns["slack-signing"]
+        JOBS_QUEUE_URL           = module.jobs_queue.url
+      }
+      can = {
+        QueueJobs = {
+          actions   = ["sqs:SendMessage"]
+          resources = [module.jobs_queue.arn]
         }
       }
     }

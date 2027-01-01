@@ -4,19 +4,21 @@
 every hour and work in the one the team chose. `find_meetings` looks for meetings about to start
 and queues a `meeting_brief` for each one, so one that fails is retried alone. `customer_email`
 comes from the intake of email, and ends as a proposed change or in the hands of a person.
+`question` comes from Slack and is answered in its thread.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import briefs, crm, customer_email, pipeline, renewals
+from . import briefs, crm, customer_email, pipeline, questions, renewals, telemetry
 from .changes import Workflow
 from .client import SalesforceClient
 from .deliveries import Deliveries
-from .llm import Model
+from .llm import Model, ModelError
 from .operating import DAYS, Operating
+from .server import build_server
 from .slack import Slack, clock, escape
 
 MOST = 10  # of each kind in a message, it has to be read in the elevator
@@ -31,6 +33,7 @@ class Jobs:
     deliveries: Deliveries
     workflow: Workflow | None = None
     model: Model | None = None
+    salesforce_url: str = ""
 
     def run(self, message: dict) -> None:
         jobs = {
@@ -39,6 +42,7 @@ class Jobs:
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
             "customer_email": self.customer_email,
+            "question": self.question,
         }
         arguments = dict(message)
         name = arguments.pop("job", None)
@@ -119,6 +123,65 @@ class Jobs:
             )
             return
         self.workflow.start(proposal)
+
+    def question(self, event: str, channel: str, user: str, thread: str, text: str) -> None:
+        chosen = self.settings
+        if not chosen.questions_enabled:
+            return
+        if channel not in chosen.questions_channels and not (
+            channel.startswith("D") and user in chosen.questions_people
+        ):
+            said = "I do not answer here. Whoever manages the settings can add this channel or you."
+        elif self._over_the_limit(event, user):
+            said = "That is the limit of questions for today."
+        else:
+            said = self._answer(event, user, text)
+        self.deliveries.once(
+            f"answer {event}", lambda: self.slack.post(channel, said, thread=thread)
+        )
+
+    def _over_the_limit(self, event: str, user: str) -> bool:
+        day, chosen = f"{datetime.now(UTC):%Y-%m-%d}", self.settings
+        counted = []
+        # A message that is tried again is still one question.
+        if not self.deliveries.once(
+            f"asked {event}",
+            lambda: counted.extend(
+                [
+                    self.deliveries.count(f"questions {day} {user}") > chosen.questions_per_person,
+                    self.deliveries.count(f"questions {day}") > chosen.questions_per_day,
+                ]
+            ),
+        ):
+            return False
+        return any(counted)
+
+    def _answer(self, event: str, user: str, text: str) -> str:
+        server = build_server(
+            lambda: self.salesforce,
+            self.settings.rules,
+            self.workflow,
+            renewal_rules=self.settings.renewal_rules,
+            person=lambda: self.slack.name(user),
+        )
+        with telemetry.operation("question") as record:
+            try:
+                found = questions.answer(
+                    text,
+                    server,
+                    self.model,
+                    once=lambda run: self.deliveries.once(f"proposed {event}", run),
+                )
+            except (ModelError, questions.NoAnswer) as problem:
+                record["refused"] = 1
+                record["problem"] = type(problem).__name__
+                return "I have no answer that Salesforce backs. Try asking it in another way."
+            record["tools"] = ",".join(found.tools)
+            record["found"] = found.found
+        links = [
+            f"• <{self.salesforce_url}/{one}|{escape(name)}>" for one, name in found.links.items()
+        ]
+        return "\n".join([escape(found.text), *links])
 
 
 def brief_text(meeting: dict, brief: briefs.Brief) -> str:

@@ -26,7 +26,7 @@ from jsonschema import ValidationError, validate
 from mcp import Client
 from mcp.server import MCPServer
 
-from salesforce_fde import call_notes, crm, customer_email, prompts, telemetry
+from salesforce_fde import call_notes, crm, customer_email, prompts, questions, telemetry
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
@@ -146,6 +146,40 @@ def run_email(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
     }
 
 
+def run_question(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
+    """A question in Slack: what it uses, and what it answers."""
+    started = time.perf_counter()
+    error, returned = None, {}
+    # Writing with the model has its own cases.
+    workflow = NobodyDecided() if case.get("can_propose") else None
+    server = build_server(lambda: org, workflow=workflow, person=lambda: "ana")
+    try:
+        found = questions.answer(case["question"], server, model)
+        returned = {
+            "text": found.text,
+            "tools": found.tools,
+            "records": sorted(found.links),
+            "found": found.found,
+        }
+    except (LookupError, ModelError, questions.NoAnswer) as problem:
+        error = f"{type(problem).__name__}: {problem}"
+    expected = case.get("expected_error") or case["expected_answer"]
+    passed = (
+        error is not None and expected in error
+        if "expected_error" in case
+        else error is None and all(_same(returned[k], v) for k, v in expected.items())
+    )
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "passed": passed,
+        "expected": expected,
+        "returned": returned,
+        "error": error,
+        "duration_ms": _since(started),
+    }
+
+
 def _same(returned: object, expected: object) -> bool:
     """A free text field is right when it contains the words of the case."""
     if isinstance(expected, dict) and "contains" in expected:
@@ -201,6 +235,8 @@ async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> li
                     result = await run_choice(server, client, model, case)
                 elif "mail" in case:
                     result = run_email(org, model, case)
+                elif case["suite"] == "crm_question":
+                    result = await asyncio.to_thread(run_question, org, model, case)
                 else:
                     result = await run_case(client, case)
                 results.append(result | _model_run(records))

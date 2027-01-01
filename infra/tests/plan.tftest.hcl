@@ -85,6 +85,7 @@ run "the_server_only_accepts_its_own_tokens" {
       "GET /settings",
       "GET /settings/{file}",
       "POST /slack/actions",
+      "POST /slack/events",
     ])
     error_message = "A route became public: ${join(", ", module.api.public_routes)}"
   }
@@ -227,8 +228,8 @@ run "only_the_writer_can_write_to_salesforce" {
     error_message = "The credential with write access belongs to the writer alone."
   }
   assert {
-    condition     = alltrue([for name in local.functions["decision"].secrets : name == "slack-signing"])
-    error_message = "The function open to the internet must hold no other credential."
+    condition     = alltrue([for function in ["decision", "questions"] : local.functions[function].secrets == ["slack-signing"]])
+    error_message = "The functions that Slack calls must hold no other credential."
   }
 }
 

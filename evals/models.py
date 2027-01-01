@@ -13,14 +13,22 @@ from salesforce_fde.prompts import Prompt
 
 ANSWERS = Path(__file__).parent / "answers"
 
+STEPS = {"crm_question"}  # one call after another, and each one sees the results so far
+
 
 class Recorded:
     """Answers by kind of run and case. `case` is set before each one."""
 
-    case = ""
-
     def __init__(self, folder: Path = ANSWERS):
-        self._folder = folder
+        self._folder, self._case, self._step = folder, "", 0
+
+    @property
+    def case(self) -> str:
+        return self._case
+
+    @case.setter
+    def case(self, name: str) -> None:
+        self._case, self._step = name, 0
 
     def ask(self, name: str, prompt: Prompt, text: str, tools: list[dict]) -> list[ToolCall]:
         saved = json.loads((self._folder / f"{name}.json").read_text())
@@ -28,7 +36,11 @@ class Recorded:
             raise LookupError(f"The answers in {name}.json are for {saved['prompt']}, record again")
         if self.case not in saved["answers"]:
             raise LookupError(f"No recorded answer for {self.case}")
-        return [ToolCall(**call) for call in saved["answers"][self.case]]
+        calls = [ToolCall(**call) for call in saved["answers"][self.case]]
+        if name not in STEPS:
+            return calls
+        self._step += 1
+        return calls[self._step - 1 : self._step]
 
 
 class Live:
@@ -51,7 +63,8 @@ class Live:
                 "answers": {},
             },
         )
-        kept["answers"][self.case] = [asdict(call) for call in calls]
+        before = kept["answers"].get(self.case, []) if name in STEPS else []
+        kept["answers"][self.case] = before + [asdict(call) for call in calls]
         return calls
 
     def save(self, folder: Path = ANSWERS) -> None:

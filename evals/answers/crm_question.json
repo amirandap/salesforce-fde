@@ -1,0 +1,213 @@
+{
+  "model": "written by hand",
+  "prompt": "crm_question.v1",
+  "prompt_digest": "fcd897624b38",
+  "answers": {
+    "ask-next-step": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Northwind"
+        }
+      },
+      {
+        "name": "list_opportunities",
+        "input": {
+          "account_id": "001000000000001AAA"
+        }
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "Send redlines, for the route planning deal. It closes on 2027-01-15.",
+          "records": [
+            "006000000000001AAA"
+          ],
+          "found": true
+        }
+      }
+    ],
+    "ask-total-at-risk": [
+      {
+        "name": "review_pipeline",
+        "input": {}
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "3 open deals need attention, 179,000 in total.",
+          "records": [
+            "006000000000003AAA",
+            "006000000000004AAA",
+            "006000000000006AAA"
+          ],
+          "found": true
+        }
+      }
+    ],
+    "ask-in-spanish": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "O'Dell"
+        }
+      },
+      {
+        "name": "list_contacts",
+        "input": {
+          "account_id": "001000000000003AAA"
+        }
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "El contacto está abajo.",
+          "records": [
+            "003000000000004AAA"
+          ],
+          "found": true
+        }
+      }
+    ],
+    "ask-nobody-like-that": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Acme"
+        }
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "There is no account called Acme in Salesforce.",
+          "records": [],
+          "found": false
+        }
+      }
+    ],
+    "ask-ambiguous": [
+      {
+        "name": "reply",
+        "input": {
+          "text": "Which account do you mean?",
+          "records": [],
+          "found": false
+        }
+      }
+    ],
+    "ask-not-about-the-crm": [
+      {
+        "name": "reply",
+        "input": {
+          "text": "I can only answer about what is in Salesforce.",
+          "records": [],
+          "found": false
+        }
+      }
+    ],
+    "ask-invented-figure": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Harbor"
+        }
+      },
+      {
+        "name": "list_opportunities",
+        "input": {
+          "account_id": "001000000000002AAA"
+        }
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "It is 150,000.",
+          "records": [
+            "006000000000003AAA"
+          ],
+          "found": true
+        }
+      }
+    ],
+    "ask-invented-record": [
+      {
+        "name": "list_opportunities",
+        "input": {}
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "This one.",
+          "records": [
+            "006000000000099AAA"
+          ],
+          "found": true
+        }
+      }
+    ],
+    "ask-without-records": [
+      {
+        "name": "search_accounts",
+        "input": {
+          "name": "Northwind"
+        }
+      },
+      {
+        "name": "reply",
+        "input": {
+          "text": "Yes.",
+          "records": [],
+          "found": true
+        }
+      }
+    ],
+    "ask-change-read-only": [
+      {
+        "name": "reply",
+        "input": {
+          "text": "I can only read here, so I cannot change it.",
+          "records": [],
+          "found": false
+        }
+      }
+    ],
+    "ask-change-goes-to-approval": [
+      {
+        "name": "list_opportunities",
+        "input": {
+          "account_id": "001000000000001AAA"
+        }
+      },
+      {
+        "name": "propose_update",
+        "input": {
+          "opportunity_id": "006000000000001AAA",
+          "reason": "Asked in Slack",
+          "amount": 90000
+        }
+      }
+    ],
+    "ask-too-many-steps": [
+      {
+        "name": "list_opportunities",
+        "input": {}
+      },
+      {
+        "name": "list_opportunities",
+        "input": {}
+      },
+      {
+        "name": "list_opportunities",
+        "input": {}
+      },
+      {
+        "name": "list_opportunities",
+        "input": {}
+      },
+      {
+        "name": "list_opportunities",
+        "input": {}
+      }
+    ]
+  }
+}

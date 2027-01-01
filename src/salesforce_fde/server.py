@@ -48,13 +48,16 @@ def build_server(
     model: Model | None = None,
     renewal_rules: renewals.Rules | None = None,
     offers: frozenset[str] = WITH_MODEL,
+    person: Callable[[], str] | None = None,
     **options: Any,
 ) -> MCPServer:
     """Without a workflow to approve changes, the server can only read.
 
+    `person` says who is asking. By default it is the one who signed in.
     With a model too, it has the tools named in `offers`, that read or write with it.
     """
     rules = rules or pipeline.Rules()
+    person = person or _person
     renewal_rules = renewal_rules or renewals.Rules()
     instructions = INSTRUCTIONS + (PROPOSALS if workflow else "")
     offers = offers if workflow and model else frozenset()
@@ -168,11 +171,11 @@ def build_server(
         return read(briefs.prepare, account_id=account_id, rules=rules)
 
     if workflow:
-        _add_changes(server, connect, workflow)
+        _add_changes(server, connect, workflow, person)
         if "call_notes" in offers:
-            _add_call_notes(server, connect, workflow, model)
+            _add_call_notes(server, connect, workflow, model, person)
         if "deal_notes" in offers:
-            _add_deal_notes(server, connect, workflow, model, rules)
+            _add_deal_notes(server, connect, workflow, model, rules, person)
     return server
 
 
@@ -184,7 +187,10 @@ class Proposed(TypedDict):
 
 
 def _add_changes(
-    server: MCPServer, connect: Callable[[], SalesforceClient], workflow: changes.Workflow
+    server: MCPServer,
+    connect: Callable[[], SalesforceClient],
+    workflow: changes.Workflow,
+    person: Callable[[], str],
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     def propose_update(
@@ -207,7 +213,7 @@ def _add_changes(
                     connect(),
                     opportunity_id,
                     reason=reason,
-                    requested_by=_person(),
+                    requested_by=person(),
                     stage=stage,
                     next_step=next_step,
                     close_date=close_date,
@@ -240,6 +246,7 @@ def _add_call_notes(
     connect: Callable[[], SalesforceClient],
     workflow: changes.Workflow,
     model: Model,
+    person: Callable[[], str],
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     def propose_from_notes(
@@ -260,7 +267,7 @@ def _add_call_notes(
         """
         try:
             with telemetry.operation("tool.propose_from_notes") as record:
-                reading = call_notes.propose(connect(), model, opportunity_id, notes, _person())
+                reading = call_notes.propose(connect(), model, opportunity_id, notes, person())
                 proposal = reading["proposal"]
                 record["proposal_id"] = proposal["id"]
                 record["left_out"] = len(reading["left_out"])
@@ -280,6 +287,7 @@ def _add_deal_notes(
     workflow: changes.Workflow,
     model: Model,
     rules: pipeline.Rules,
+    person: Callable[[], str],
 ) -> None:
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
     def draft_deal_note(
@@ -290,7 +298,7 @@ def _add_deal_notes(
         """
         try:
             with telemetry.operation("tool.draft_deal_note") as record:
-                proposal = deal_desk.draft(connect(), model, opportunity_id, _person(), rules)
+                proposal = deal_desk.draft(connect(), model, opportunity_id, person(), rules)
                 record["proposal_id"] = proposal["id"]
                 workflow.start(proposal)
         except (AuthError, ConfigError, ModelError, SalesforceError, ValueError) as error:

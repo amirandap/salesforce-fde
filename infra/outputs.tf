@@ -36,6 +36,11 @@ output "slack_actions_url" {
   value       = "${module.api.endpoint}/slack/actions"
 }
 
+output "slack_events_url" {
+  description = "Event request URL of the Slack app."
+  value       = "${module.api.endpoint}/slack/events"
+}
+
 output "user_pool_id" {
   value = module.identity.user_pool.id
 }

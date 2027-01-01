@@ -20,6 +20,16 @@ class Deliveries:
     def __init__(self, table: Any):
         self._table = table
 
+    def count(self, key: str) -> int:
+        """Adds one to a counter and returns how many there are."""
+        counted = self._table.update_item(
+            Key={"id": key},
+            UpdateExpression="ADD times :one SET expires_at = :end",
+            ExpressionAttributeValues={":one": 1, ":end": int(time.time()) + KEEP_DAYS * 86400},
+            ReturnValues="UPDATED_NEW",
+        )
+        return int(counted["Attributes"]["times"])
+
     def once(self, key: str, send: Callable[[], Any]) -> bool:
         """Returns False when it was already sent."""
         item = {"id": key, "expires_at": int(time.time()) + KEEP_DAYS * 86400}

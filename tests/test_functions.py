@@ -97,6 +97,7 @@ def test_jobs_run_from_the_queue(aws, monkeypatch):
     monkeypatch.setenv("SLACK_TOKEN", "token")
     monkeypatch.setattr(functions, "operating_settings", lambda: Saved())
     monkeypatch.setenv("JOBS_QUEUE_URL", "https://sqs.example.com/jobs.fifo")
+    monkeypatch.setenv("CHANGES_WORKFLOW_ARN", "arn")
     job = {"job": "find_meetings", "scheduled_at": "2026-12-29T13:00:00Z"}
     job["every_minutes"] = 15
     functions.jobs({"Records": [{"body": json.dumps(job)}]}, None)

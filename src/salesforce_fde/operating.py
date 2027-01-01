@@ -55,6 +55,12 @@ class Operating(BaseModel):
     emails_enabled: bool = False
     emails_channel: Channel | None = None
 
+    questions_enabled: bool = False
+    questions_channels: list[Channel] = Field(default=[], max_length=50)
+    questions_people: list[Person] = Field(default=[], max_length=200)
+    questions_per_person: int = Field(20, ge=1, le=500)
+    questions_per_day: int = Field(200, ge=1, le=5000)
+
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
 
@@ -109,6 +115,10 @@ def parse(values: dict) -> Operating:
     for name in ("call_notes", "deal_notes", "emails"):
         if getattr(settings, f"{name}_enabled") and not settings.approvals_enabled:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
+    if settings.questions_enabled and not (
+        settings.questions_channels or settings.questions_people
+    ):
+        problems["questions_channels"] = "Pick where or who before turning this on"
     limited = settings.senior_amount is not None or settings.senior_discount is not None
     if limited and not settings.senior_approvers:
         problems["senior_approvers"] = "Someone has to be able to approve the big ones"

@@ -27,7 +27,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Call-to-CRM | Turns call notes into proposed opportunity updates | Done |
 | Customer email | Turns an email of a customer into a proposed update, or hands it to a person | Done, needs an intake |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Done |
-| Ask Your CRM | Read-only questions from Slack | Planned |
+| Ask Your CRM | Questions in Slack, answered with links to the records | Done |
 | Case Triage | Classifies support cases and drafts the reply | Planned |
 
 All of them sit on one MCP server, so any MCP client can use them.
@@ -152,6 +152,16 @@ Meetings are Salesforce events related to an account. All-day events are left ou
 
 The Slack app needs the bot scopes `chat:write`, `users:read` and `users:read.email`, and has to be in the channel. For approvals, turn on interactivity and use the `slack_actions_url` output as its request URL.
 
+## Ask Your CRM
+
+Mention the app in a channel, or write to it, and it answers in the thread. It uses the same tools as any assistant, so no query is written by a model. Before anyone reads the answer, code checks that every record in it came from a tool and that every figure did too. Each record is a link to Salesforce. When it cannot answer, or the question can mean two things, it says so.
+
+Everyone who can ask sees what the connected Salesforce user sees. So an administrator picks the channels where anyone can ask and the people who can ask in private, and a limit of questions per person and per day.
+
+With approvals on, asking for a change sends a proposal and nothing else. Each question stands alone: it does not remember the thread.
+
+The Slack app needs the scopes `app_mentions:read`, `im:history` and `users:read`, the events `app_mention` and `message.im`, and the `slack_events_url` output as its event request URL.
+
 ## Remote access
 
 `salesforce-fde http` serves the tools at `/mcp`. It does not start without an identity provider, and no request reaches Salesforce unless its token is signed by that issuer, unexpired, meant for this server and carries the required scope. Any OpenID Connect provider with JWT access tokens works. The variables are in `.env.example`.
@@ -170,7 +180,7 @@ python -m evals.run
 
 The evals ask the server real questions against the sample records in `evals/` and check which records come back. Each case is one line in `evals/cases/`. Every tool and every prompt needs at least one or the tests fail.
 
-Four suites need a model: `call_notes` reads notes, `customer_email` reads emails, `deal_note` writes the opening of a note and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
+Five suites need a model: `call_notes` reads notes, `customer_email` reads emails, `deal_note` writes the opening of a note, `crm_question` answers questions and `tool_choice` picks the tool for a question. By default they use the answers in `evals/answers/`, so they cost nothing. Those answers were written by hand. They test what the code does with an answer, not how good the model is. To ask the real one:
 
 ```bash
 export MODEL_ID=us.anthropic.claude-opus-5-5 MODEL_INPUT_PRICE=4.4 MODEL_OUTPUT_PRICE=22

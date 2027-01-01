@@ -141,7 +141,7 @@ module "api" {
   }
 
   functions = {
-    for name in ["mcp", "decision", "settings"] : name => {
+    for name in ["mcp", "decision", "questions", "settings"] : name => {
       name       = module.functions[name].function_name
       alias      = module.functions[name].alias_name
       invoke_arn = module.functions[name].alias_invoke_arn
@@ -157,6 +157,7 @@ module "api" {
     "GET /.well-known/oauth-protected-resource/mcp" = { function = "mcp" }
     # Slack has no token of ours. The function checks its signature.
     "POST /slack/actions" = { function = "decision" }
+    "POST /slack/events"  = { function = "questions" }
     # The page itself. Its data comes from /api/settings.
     "GET /settings"        = { function = "settings" }
     "GET /settings/{file}" = { function = "settings" }

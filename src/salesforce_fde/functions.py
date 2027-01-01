@@ -1,5 +1,6 @@
 """Entry points for AWS Lambda. The image runs them with `python -m awslambdaric`."""
 
+import base64
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ from .http import JwtVerifier, RemoteSettings, build_app
 from .jobs import Jobs
 from .llm import Bedrock
 from .operating import Operating
-from .slack import Slack
+from .slack import Slack, is_from_slack, read_question
 
 # It logs the text of every tool error, and that text can name a customer.
 logging.getLogger("mcp").setLevel(logging.WARNING)
@@ -50,6 +51,26 @@ def mcp(event: dict, context: Any) -> dict:
     return Mangum(app, lifespan="on")(event, context)
 
 
+def questions(event: dict, context: Any) -> dict:
+    """Something happened in Slack. It answers at once, because Slack waits for three seconds."""
+    body = event.get("body") or ""
+    if event.get("isBase64Encoded"):
+        body = base64.b64decode(body).decode()
+    secret = with_secret(os.environ, source="SLACK_SIGNING_SECRET_ARN")["SLACK_SIGNING_SECRET"]
+    if not is_from_slack(secret, event["headers"], body):
+        return {"statusCode": 401}
+    sent = json.loads(body)
+    if sent.get("type") == "url_verification":
+        return {"statusCode": 200, "body": sent["challenge"]}
+    if message := read_question(sent):
+        boto3.client("sqs").send_message(
+            QueueUrl=os.environ["JOBS_QUEUE_URL"],
+            MessageBody=json.dumps(message),
+            MessageGroupId=message["user"],
+        )
+    return {"statusCode": 200}
+
+
 def jobs(event: dict, context: Any) -> None:
     """Messages from the jobs queue. An error sends the message back to be tried again."""
     queue = boto3.client("sqs")
@@ -65,11 +86,13 @@ def jobs(event: dict, context: Any) -> None:
     deliveries = Deliveries(boto3.resource("dynamodb").Table(os.environ["DELIVERIES_TABLE"]))
     chosen = operating_settings().current()
     workflow = model = None
-    if chosen.emails_enabled:
+    if chosen.approvals_enabled:
         arn = os.environ["CHANGES_WORKFLOW_ARN"]
         workflow = Workflow(arn, boto3.client("stepfunctions"), chosen.approval_hours)
+    if chosen.emails_enabled or chosen.questions_enabled:
         model = Bedrock.from_env(os.environ)
-    worker = Jobs(connect(), slack, chosen, enqueue, deliveries, workflow, model)
+    url = os.environ.get("SF_DOMAIN", "")
+    worker = Jobs(connect(), slack, chosen, enqueue, deliveries, workflow, model, url)
     for record in event["Records"]:
         message = json.loads(record["body"])
         with telemetry.operation(f"job.{message.get('job')}"):
