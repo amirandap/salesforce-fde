@@ -22,6 +22,9 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Weekly summary | Posts the Pipeline Watch report in Slack every week | Done |
 | Renewal Radar | Contracts that end soon and what puts each one at risk, every week in Slack | Done |
 | Billing check | Won deals that Stripe does not bill, or bills for another amount | Done |
+| Order Watch | Customers that stop buying or buy less, and what is time to order again | Done |
+| Commissions | What each salesperson earned in the month, and what goes back to customers each quarter | Done |
+| Daily check | Which jobs failed or did not run, every day | Done |
 | Prospect research | What the website of a new lead or account says, how well it fits, and the empty fields filled after an approval | Done |
 | Support results | What became of the cases each week, with and without a draft | Done |
 | Meeting Brief | Account, contacts and open items in Slack before a meeting | Done |
@@ -188,6 +191,28 @@ A price by usage or by tiers, and a discount in Stripe, are reported as somethin
 Two things have to be true: each subscription carries the Salesforce id of its deal in `metadata.opportunity_id`, and the amount of a deal is for a year.
 
 It only reads. Create a [restricted key](https://docs.stripe.com/keys/restricted-api-keys) in Stripe with read access to subscriptions and nothing else. A secret key is refused, because it could also charge. Set `stripe = true` in the file of the environment, fill the `stripe` secret with `{"key": "rk_..."}` and turn it on in the settings page.
+
+## Order Watch
+
+Every week, from the activated orders in Salesforce, it posts:
+
+- **Who stopped buying.** Each customer is compared with their own rhythm: by default, twice their usual gap without an order, and never before 21 days.
+- **Who buys less.** The last 90 days against the 90 before.
+- **What is time to order again**, with a message for the customer, ready to copy. A person sends it. It only looks at products bought at regular times.
+
+A customer needs orders on four different days in the last year before any of this applies. Returns and drafts do not count. Amounts are added as they are, so an org with several currencies should not use it yet.
+
+## Commissions
+
+Once a month it posts the commission of each person for the deals won in the month before, with the percent of each one from the settings page and every deal that adds to the total. If the [billing check](#billing-check) is on, a deal that Stripe does not bill as it was sold is shown apart and not added. It is not followed into the next month, so someone has to add it then.
+
+In January, April, July and October it also posts what goes back to each customer with an agreement, by the orders of the quarter. The highest level reached applies to all of it.
+
+It writes nothing and pays nobody. A deal counts for whoever owns it on the day of the report. Use a private channel.
+
+## Daily check
+
+One message a day with the jobs that failed since the day before and the ones that did not run at all, like a schedule that someone turned off. It also comes when all is well, so a day without it means something too. The alarms keep telling about each failure when it happens.
 
 ## Prospect research
 

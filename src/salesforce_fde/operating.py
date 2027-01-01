@@ -12,7 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import billing, phone, prospects, renewals, support_results
+from . import billing, commissions, orders, phone, prospects, renewals, support_results
 from .customer_email import ROUTES
 from .pipeline import Rules
 
@@ -27,6 +27,9 @@ Address = Annotated[str, Field(pattern=r"^[^\s@=]+@[^\s@=]+$", max_length=320)]
 TopicLine = Annotated[str, Field(pattern=r"^[^>]{2,80}>[^>]{2,80}$")]
 Line = Annotated[str, Field(pattern=r"\w", max_length=200)]
 CallText = Annotated[str, Field(pattern=r"^[^=]{2,80}=\s*\S.*$", max_length=500)]
+RateLine = Annotated[str, Field(pattern=r"^[^=]{2,120}=\s*\d{1,2}(\.\d{1,3})?\s*%?\s*$")]
+_STEP = r"\s*\d{1,9}\s*:\s*\d{1,2}(\.\d{1,3})?\s*%?\s*"
+RebateLine = Annotated[str, Field(pattern=rf"^[^=]{{2,120}}={_STEP}(,{_STEP})*$", max_length=400)]
 # Many companies write one of these as their website. None of them says anything about the company.
 _SHARED = (
     "facebook.com instagram.com linkedin.com x.com youtube.com linktr.ee wa.me google.com "
@@ -46,6 +49,8 @@ _FORMS = {
     "prospects_shared_sites": "Write only the domain, like facebook.com",
     "phone_stages": "Write each one like this: Negotiation/Review = We are finishing the contract",
     "phone_notices": "Write each one like this: 213, 310, 415 = What to say to them",
+    "commissions_rates": "Write each one like this: Dana Ruiz = 5",
+    "commissions_rebates": "Write each one like this: Customer = 50000: 2, 100000: 3.5",
     "mail_own": "Write a whole address, like alerts@company.com",
 }
 
@@ -128,6 +133,24 @@ class Operating(BaseModel):
     prospects_size_points: int = Field(25, ge=0, le=100)
     prospects_shared_sites: list[Domain] = Field(default=_SHARED, max_length=200)
 
+    orders_enabled: bool = False
+    orders_channel: Channel | None = None
+    orders_times_late: int = Field(2, ge=2, le=10)
+    orders_quiet_days: int = Field(21, ge=7, le=180)
+    orders_drop_percent: int = Field(40, ge=10, le=95)
+    orders_period_days: int = Field(90, ge=30, le=180)
+    orders_smallest: int = Field(1000, ge=1, le=10_000_000)
+
+    commissions_enabled: bool = False
+    commissions_channel: Channel | None = None
+    commissions_day: int = Field(3, ge=1, le=28)
+    commissions_rates: list[RateLine] = Field(default=[], max_length=300)
+    commissions_rebates: list[RebateLine] = Field(default=[], max_length=300)
+
+    health_enabled: bool = False
+    health_channel: Channel | None = None
+    health_hour: int = Field(8, ge=0, le=23)
+
     phone_enabled: bool = False
     phone_channel: Channel | None = None
     phone_company: str | None = Field(None, max_length=80)
@@ -189,6 +212,20 @@ class Operating(BaseModel):
         )
 
     @property
+    def orders_rules(self) -> orders.Rules:
+        return orders.Rules(
+            self.orders_times_late,
+            self.orders_quiet_days,
+            self.orders_drop_percent,
+            self.orders_period_days,
+            self.orders_smallest,
+        )
+
+    @property
+    def commissions_rules(self) -> commissions.Rules:
+        return commissions.Rules(tuple(self.commissions_rates), tuple(self.commissions_rebates))
+
+    @property
     def phone_rules(self) -> phone.Rules:
         return phone.Rules(
             self.timezone,
@@ -232,7 +269,8 @@ def parse(values: dict) -> Operating:
     except ValidationError as error:
         raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    posting = "summary renewals billing briefs approvals emails cases results prospects phone"
+    posting = "summary renewals billing briefs approvals emails cases results prospects phone "
+    posting += "orders commissions health"
     for name in posting.split():
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
@@ -243,6 +281,12 @@ def parse(values: dict) -> Operating:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
     if settings.cases_enabled and not settings.cases_topics:
         problems["cases_topics"] = "Write at least one topic and its queue"
+    if settings.commissions_enabled and not settings.commissions_rates:
+        problems["commissions_rates"] = "Write at least one rate, or one for Everyone"
+    for name in ("commissions_rates", "commissions_rebates"):
+        names = [" ".join(line.split("=")[0].split()).lower() for line in getattr(settings, name)]
+        if repeated := next((one for one in names if names.count(one) > 1), None):
+            problems[name] = f"{repeated} is there twice"
     if settings.phone_enabled and not (settings.phone_company or "").strip():
         problems["phone_company"] = "Write the name that the assistant says when it answers"
     if settings.phone_first_hour >= settings.phone_last_hour:

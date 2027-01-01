@@ -121,6 +121,36 @@
     <label>Domains that are never the site of the company, one per line <textarea name="prospects_shared_sites" rows="3"></textarea></label>
   </fieldset>
   <fieldset>
+    <legend>Orders of customers</legend>
+    <label class="switch"><input type="checkbox" name="orders_enabled"> Post who stopped buying, who buys less and what is time to order again, on the day and hour of the weekly reports</label>
+    <label>Channel <input name="orders_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <div class="row">
+      <label>Times their usual gap to say that they stopped <input type="number" name="orders_times_late" min="2" max="10"></label>
+      <label>And never before these days <input type="number" name="orders_quiet_days" min="7" max="180"></label>
+    </div>
+    <div class="row">
+      <label>Percent less to say that they buy less <input type="number" name="orders_drop_percent" min="10" max="95"></label>
+      <label>Days of each period to compare <input type="number" name="orders_period_days" min="30" max="180"></label>
+      <label>Smallest purchase in a period that matters <input type="number" name="orders_smallest" min="1" max="10000000"></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Commissions</legend>
+    <label class="switch"><input type="checkbox" name="commissions_enabled"> Post the commissions of the month before, and in January, April, July and October what goes back to customers</label>
+    <label>Channel. It shows what each person earns, so use a private one <input name="commissions_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>Day of the month, at the hour of the weekly reports <input type="number" name="commissions_day" min="1" max="28"></label>
+    <label>Percent for each person, one per line. Everyone is for the rest <textarea name="commissions_rates" data-lines rows="3" placeholder="Dana Ruiz = 5"></textarea></label>
+    <label>What a customer gets back for the orders of a quarter: from how much, and the percent of all of it <textarea name="commissions_rebates" data-lines rows="3" placeholder="Name in Salesforce = 50000: 2, 100000: 3.5"></textarea></label>
+  </fieldset>
+  <fieldset>
+    <legend>Whether everything runs</legend>
+    <label class="switch"><input type="checkbox" name="health_enabled"> Say every day what failed or did not run, and also when all is well</label>
+    <div class="row">
+      <label>Channel <input name="health_channel" placeholder="C0123456789" autocomplete="off"></label>
+      <label>Hour <select name="health_hour"></select></label>
+    </div>
+  </fieldset>
+  <fieldset>
     <legend>Phone</legend>
     <label class="switch"><input type="checkbox" name="phone_enabled"> Answer the phone: find the caller, tell them about their own account, open cases and book meetings</label>
     <label>Channel for what happened in each call <input name="phone_channel" placeholder="C0123456789" autocomplete="off"></label>

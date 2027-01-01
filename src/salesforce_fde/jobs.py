@@ -4,6 +4,9 @@ pipeline_summary, renewal_radar   weekly reports. Called every hour, they work i
 find_prospects                    new leads and accounts to research, and how the day before went
 research_prospect                 what the website of one of them says
 support_results                   what became of the cases, with and without a draft, weekly too
+order_watch                       who stopped buying and what is time to order again, weekly too
+commissions                       of the month before, and what goes back to customers
+health                            whether all of these ran, every day
 billing_check                     signed deals against Stripe, every day at the chosen hour
 find_meetings, find_cases         look for what is new and queue one job for each
 meeting_brief                     what to know before a meeting
@@ -24,8 +27,10 @@ from . import (
     briefs,
     call_notes,
     case_triage,
+    commissions,
     crm,
     customer_email,
+    orders,
     phone,
     pipeline,
     prospects,
@@ -38,12 +43,31 @@ from .client import SalesforceClient
 from .config import ConfigError
 from .deliveries import Deliveries
 from .engine import Workflow
+from .health import Health
 from .llm import Model, ModelError
 from .operating import DAYS, Operating
 from .server import build_server
 from .slack import Slack, clock, escape
 from .web import SiteProblem, Web, open_page
 
+JOBS = (
+    "pipeline_summary",
+    "renewal_radar",
+    "find_prospects",
+    "research_prospect",
+    "support_results",
+    "billing_check",
+    "order_watch",
+    "commissions",
+    "health",
+    "find_meetings",
+    "meeting_brief",
+    "customer_email",
+    "call_ended",
+    "question",
+    "find_cases",
+    "case_triage",
+)
 MOST = 10  # of each kind in a message, it has to be read in the elevator
 
 
@@ -65,26 +89,17 @@ class Jobs:
     calls: phone.Calls | None = None
 
     def run(self, message: dict) -> None:
-        jobs = {
-            "pipeline_summary": self.pipeline_summary,
-            "renewal_radar": self.renewal_radar,
-            "find_prospects": self.find_prospects,
-            "research_prospect": self.research_prospect,
-            "support_results": self.support_results,
-            "billing_check": self.billing_check,
-            "find_meetings": self.find_meetings,
-            "meeting_brief": self.meeting_brief,
-            "customer_email": self.customer_email,
-            "call_ended": self.call_ended,
-            "question": self.question,
-            "find_cases": self.find_cases,
-            "case_triage": self.case_triage,
-        }
         arguments = dict(message)
         name = arguments.pop("job", None)
-        if name not in jobs:
+        if name not in JOBS:
             raise ValueError(f"Unknown job: {name}")
-        jobs[name](**arguments)
+        health = Health(self.deliveries)
+        try:
+            getattr(self, name)(**arguments)
+        except Exception as error:
+            health.failed(name, error)
+            raise
+        health.ran(name)
 
     def pipeline_summary(self, scheduled_at: str) -> None:
         chosen = self.settings
@@ -205,6 +220,41 @@ class Jobs:
             f"results {day}", lambda: self.slack.post(chosen.results_channel, text)
         ):
             support_results.record(results)
+
+    def order_watch(self, scheduled_at: str) -> None:
+        chosen = self.settings
+        day = self._report_day(scheduled_at)
+        if not chosen.orders_enabled or not day:
+            return
+        report = orders.review(self.salesforce, chosen.orders_rules, day)
+        text = escape(orders.summary(report, chosen.orders_rules))
+        self.deliveries.once(f"orders {day}", lambda: self.slack.post(chosen.orders_channel, text))
+
+    def commissions(self, scheduled_at: str) -> None:
+        """Some days into the month, when the deals of the last one have their final numbers."""
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        due = (now.day, now.hour) == (chosen.commissions_day, chosen.summary_hour)
+        if not chosen.commissions_enabled or not due:
+            return
+        held = frozenset()
+        if chosen.billing_enabled:
+            held = frozenset(gap.deal["Id"] for gap in self._gaps(now.date()))
+        text = commissions.report(self.salesforce, chosen.commissions_rules, now.date(), held)
+        self.deliveries.once(
+            f"commissions {now.date()}",
+            lambda: self.slack.post(chosen.commissions_channel, escape(text)),
+        )
+
+    def health(self, scheduled_at: str) -> None:
+        chosen = self.settings
+        now = datetime.fromisoformat(scheduled_at).astimezone(ZoneInfo(chosen.timezone))
+        if not chosen.health_enabled or now.hour != chosen.health_hour:
+            return
+        text = Health(self.deliveries).report(list(JOBS))
+        self.deliveries.once(
+            f"health {now.date()}", lambda: self.slack.post(chosen.health_channel, text)
+        )
 
     def billing_check(self, scheduled_at: str) -> None:
         """Tells each gap once, and again when it changes or comes back."""

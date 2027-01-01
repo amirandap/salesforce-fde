@@ -30,6 +30,10 @@ class Deliveries:
         )
         return int(counted["Attributes"]["times"])
 
+    def times(self, key: str) -> int:
+        found = self._table.get_item(Key={"id": key}, ConsistentRead=True)
+        return int(found.get("Item", {}).get("times", 0))
+
     def has(self, key: str) -> bool:
         return "Item" in self._table.get_item(Key={"id": key}, ConsistentRead=True)
 

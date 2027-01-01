@@ -197,6 +197,8 @@ A canary only sees the traffic there is. With a few calls an hour, 10% for ten m
 
 The time window comes from the scheduled time, not from the clock, so a late run sees the same meetings and no meeting falls between two runs. The queue drops equal messages that arrive within five minutes, which covers a schedule delivered twice. Each message is claimed in a table before it is sent. If Slack refuses it, a retry sends it. If the answer is lost, it is not sent again and the error shows up in the alarms.
 
+Each run leaves its time, and each failure adds to a counter of the day, in the table of messages sent. The daily check reads only that, so it is the same with Step Functions and with Temporal. It names the type of the last error and never its text, which can carry data of a customer.
+
 ## Parameters
 
 What an engineer decides is in Terraform, with one variable file per environment (dev, staging, prod): region, log retention, memory, timeout and concurrency of the functions, API limits, second factor, audit lock and alarm limits. Variables are typed and validated, and prod refuses weak values. State lives in S3 with locking.

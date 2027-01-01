@@ -392,6 +392,31 @@ def accounts_with_urgent_cases(client: SalesforceClient, start: date, end: date)
     return _accounts(client, "Case", ["IsClosed = false", "Priority = 'High'"], start, end)
 
 
+def list_orders(client: SalesforceClient, start: date, end: date) -> list[dict]:
+    """The orders that are firm, without returns, the oldest first."""
+    fields = "Id, AccountId, Account.Name, Owner.Name, EffectiveDate, TotalAmount"
+    where = [
+        "StatusCode = 'Activated'",
+        "IsReductionOrder = false",
+        "AccountId != null",
+        f"EffectiveDate >= {start.isoformat()}",
+        f"EffectiveDate <= {end.isoformat()}",
+    ]
+    return _select(client, fields, "Order", where, "EffectiveDate ASC", None)
+
+
+def list_ordered_products(client: SalesforceClient, start: date, end: date) -> list[dict]:
+    """What those orders carried."""
+    fields = "Id, Order.AccountId, Order.EffectiveDate, Product2.Name, Quantity"
+    where = [
+        "Order.StatusCode = 'Activated'",
+        "Order.IsReductionOrder = false",
+        f"Order.EffectiveDate >= {start.isoformat()}",
+        f"Order.EffectiveDate <= {end.isoformat()}",
+    ]
+    return _select(client, fields, "OrderItem", where, "Id ASC", None)
+
+
 def _accounts(
     client: SalesforceClient, table: str, where: list[str], start: date, end: date
 ) -> list[str]:

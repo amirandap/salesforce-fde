@@ -45,6 +45,9 @@ _SCHEDULES = {
     "find-prospects": ("0 * * * *", {"job": "find_prospects"}),
     "support-results": ("0 * * * *", {"job": "support_results"}),
     "billing-check": ("0 * * * *", {"job": "billing_check"}),
+    "order-watch": ("0 * * * *", {"job": "order_watch"}),
+    "commissions": ("0 * * * *", {"job": "commissions"}),
+    "health": ("30 * * * *", {"job": "health"}),
     "find-meetings": ("*/15 * * * *", {"job": "find_meetings", "every_minutes": 15}),
     "find-cases": ("*/5 * * * *", {"job": "find_cases", "every_minutes": 5}),
 }

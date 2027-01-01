@@ -220,6 +220,22 @@ module "schedules" {
       expression = "cron(0 * * * ? *)"
       message    = jsonencode({ job = "support_results" })
     }
+    order-watch = {
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
+      message    = jsonencode({ job = "order_watch" })
+    }
+    commissions = {
+      enabled    = true
+      expression = "cron(0 * * * ? *)"
+      message    = jsonencode({ job = "commissions" })
+    }
+    # After the ones of the hour
+    health = {
+      enabled    = true
+      expression = "cron(30 * * * ? *)"
+      message    = jsonencode({ job = "health" })
+    }
     find-meetings = {
       enabled    = true
       expression = "cron(0/${var.look_for_meetings_every} * * * ? *)"
