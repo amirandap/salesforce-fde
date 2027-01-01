@@ -211,19 +211,19 @@
             {
               "field": "activity",
               "value": "riego por goteo",
-              "quote": "Dise\u00f1amos sistemas de riego por goteo para fincas \u201cpeque\u00f1as\u201d.",
+              "quote": "Diseñamos sistemas de riego por goteo para fincas “pequeñas”.",
               "url": "https://northfield.example/"
             },
             {
               "field": "description",
-              "value": "Dise\u00f1amos sistemas de riego por goteo para fincas \"peque\u00f1as\".",
-              "quote": "Dise\u00f1amos sistemas de riego por goteo para fincas \"peque\u00f1as\".",
+              "value": "Diseñamos sistemas de riego por goteo para fincas \"pequeñas\".",
+              "quote": "Diseñamos sistemas de riego por goteo para fincas \"pequeñas\".",
               "url": "https://northfield.example/"
             },
             {
               "field": "country",
-              "value": "Espa\u00f1a",
-              "quote": "Nuestra sede est\u00e1 en Sevilla, Espa\u00f1a.",
+              "value": "España",
+              "quote": "Nuestra sede está en Sevilla, España.",
               "url": "https://northfield.example/"
             },
             {
@@ -235,7 +235,7 @@
             {
               "field": "city",
               "value": "Sevilla",
-              "quote": "Nuestra sede est\u00e1 en Sevilla, Espa\u00f1a.",
+              "quote": "Nuestra sede está en Sevilla, España.",
               "url": "https://northfield.example/"
             }
           ]
@@ -375,6 +375,69 @@
               "value": "1998",
               "quote": "Since 1998 we have grown to a team of 120 people.",
               "url": "https://northfield.example/about"
+            }
+          ]
+        }
+      }
+    ],
+    "prospect-answer-with-a-contact-field": [
+      {
+        "name": "record_facts",
+        "input": {
+          "facts": [
+            {
+              "field": "contact",
+              "value": "Jane Roe",
+              "quote": "Jane Roe",
+              "url": "https://northfield.example/"
+            }
+          ]
+        }
+      }
+    ],
+    "prospect-two-different-numbers": [
+      {
+        "name": "record_facts",
+        "input": {
+          "facts": [
+            {
+              "field": "activity",
+              "value": "drip irrigation",
+              "quote": "Northfield designs drip irrigation for farms",
+              "url": "https://northfield.example/"
+            },
+            {
+              "field": "employees",
+              "value": "120",
+              "quote": "A team of 120 people",
+              "url": "https://northfield.example/"
+            },
+            {
+              "field": "employees",
+              "value": "80",
+              "quote": "We are 80 people in two offices.",
+              "url": "https://northfield.example/about"
+            }
+          ]
+        }
+      }
+    ],
+    "prospect-number-changed-by-the-model": [
+      {
+        "name": "record_facts",
+        "input": {
+          "facts": [
+            {
+              "field": "activity",
+              "value": "drip irrigation",
+              "quote": "Northfield designs drip irrigation for farms",
+              "url": "https://northfield.example/"
+            },
+            {
+              "field": "employees",
+              "value": "1200",
+              "quote": "A team of 120 people since the spring.",
+              "url": "https://northfield.example/"
             }
           ]
         }
