@@ -21,8 +21,10 @@ from .server import build_server
 
 
 @lru_cache(maxsize=1)
-def connect() -> SalesforceClient:
-    return SalesforceClient.from_settings(lambda: Settings.from_env(with_secret(os.environ)))
+def connect(seconds: float = 20) -> SalesforceClient:
+    return SalesforceClient.from_settings(
+        lambda: Settings.from_env(with_secret(os.environ)), seconds
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -23,6 +23,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import boto3
+import httpx
 from jsonschema import ValidationError, validate
 from mcp import Client
 from mcp.server import MCPServer
@@ -32,11 +33,13 @@ from salesforce_fde import (
     case_triage,
     crm,
     customer_email,
+    phone,
     prompts,
     prospects,
     questions,
     telemetry,
 )
+from salesforce_fde.client import SalesforceError
 from salesforce_fde.llm import Bedrock, ModelError
 from salesforce_fde.prompts import Prompt
 from salesforce_fde.server import build_server
@@ -47,6 +50,7 @@ from .models import Live, Recorded
 from .sample_org import SampleOrg
 
 CASES = Path(__file__).parent / "cases"
+TOLD = ("Negotiation/Review = we are finishing the contract",)
 TODAY = date(2026, 12, 28)  # the sample records are written around this day
 
 
@@ -297,6 +301,98 @@ def run_research(org: SampleOrg, model: Recorded | Live, case: dict) -> dict:
     }
 
 
+class KeptCalls:
+    """The table of calls, in memory."""
+
+    def __init__(self, wrong_before: int = 0):
+        self._calls, self._wrong = {}, wrong_before
+
+    def get(self, call_id: str) -> phone.Call | None:
+        return self._calls.get(call_id)
+
+    def save(self, call: phone.Call) -> None:
+        self._calls[call.id] = call.model_copy(deep=True)
+
+    def failed(self, number: str, day: date) -> int:
+        self._wrong += 1
+        return self._wrong
+
+    def wrong(self, number: str, day: date) -> int:
+        return self._wrong
+
+
+class DownOrg(SampleOrg):
+    """Salesforce when it does not answer, or when it answers and saves nothing."""
+
+    def query(self, soql: str):
+        raise SalesforceError("503: try later", 503)
+
+    def create(self, table: str, values: dict) -> None:
+        raise SalesforceError("503: try later", 503)
+
+
+class SlowOrg(SampleOrg):
+    """Salesforce when it takes longer than a caller can wait."""
+
+    def query(self, soql: str):
+        raise httpx.ReadTimeout("6 seconds")
+
+
+def run_phone(model: Recorded | Live, case: dict) -> dict:
+    """One turn of a call, from the state in which the case starts."""
+    started = time.perf_counter()
+    org = SampleOrg()  # each case can write in its own
+    reads = {"reads": DownOrg, "slow": SlowOrg}.get(case.get("down"), lambda: org)()
+    writes = DownOrg() if case.get("down") == "writes" else org
+    state = dict(case.get("call", {}))
+    if name := state.pop("known", None):
+        [who] = [
+            one
+            for one in crm.find_contacts_by_phone(org, state.get("number", ""))
+            if one["Name"] == name
+        ]
+        state["known"] = {
+            "id": who["Id"],
+            "name": who["Name"],
+            "account_id": who["AccountId"],
+            "account": who["Account"],
+            "owner_id": who["OwnerId"],
+            "owner": who["Owner"],
+        }
+    now = datetime.fromisoformat(case.get("now", "2026-12-28T10:00:00-05:00"))
+    call = phone.Call(**{"id": "call-1", "started": now.isoformat(), **state})
+    calls = KeptCalls(case.get("wrong_before", 0))
+    rules = phone.Rules(**{"stages": TOLD, **case.get("rules", {})})
+    line = phone.Line(
+        reads, model, calls, rules, lambda one: phone.write(writes, calls.get(one), rules), now
+    )
+    says = line.turn(call, case["question"])
+    made = [
+        row
+        for table, who in (("Case", "ContactId"), ("Event", "WhoId"))
+        for row in org.query(
+            f"SELECT Subject, {who} FROM {table} WHERE Description LIKE '%Phone call call-1%'"
+        )
+    ]
+    returned = {
+        "says": says,
+        "ended": call.ended,
+        "known": call.known.name if call.known else None,
+        "made": [row["Subject"] for row in made],
+        "messages": len(call.messages),
+    }
+    expected = case["expected_call"]
+    return {
+        "suite": case["suite"],
+        "case": case["id"],
+        "passed": all(_same(returned[name], value) for name, value in expected.items()),
+        "expected": expected,
+        "returned": returned,
+        "error": None,
+        "duration_ms": _since(started),
+    }
+
+
 def _same(returned: object, expected: object) -> bool:
     """A free text field is right when it contains the words of the case."""
     if isinstance(expected, dict) and "contains" in expected:
@@ -356,6 +452,8 @@ async def run(cases: Iterable[dict], model: Recorded | Live | None = None) -> li
                     result = await asyncio.to_thread(run_question, org, model, case)
                 elif "pages" in case:
                     result = run_research(org, model, case)
+                elif case["suite"] == "phone_turn":
+                    result = run_phone(model, case)
                 elif case["suite"] == "case_triage":
                     result = run_triage(org, model, case)
                 else:

@@ -4,13 +4,15 @@ import base64
 import json
 import logging
 import os
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from mangum import Mangum
 
-from . import telemetry
+from . import phone, telemetry
 from .approvals import Proposals
 from .aws import model_cost, operating_settings, with_secret
 from .billing import Stripe
@@ -78,7 +80,7 @@ def jobs(event: dict, context: Any) -> None:
     workflow = model = None
     if chosen.approvals_enabled:
         workflow = runs.workflow(chosen.approval_hours)
-    asks = ("emails", "questions", "cases", "prospects")
+    asks = ("emails", "questions", "cases", "prospects", "phone")
     if any(getattr(chosen, f"{name}_enabled") for name in asks):
         model = Bedrock.from_env(os.environ)
     stripe = None
@@ -98,11 +100,65 @@ def jobs(event: dict, context: Any) -> None:
         _proposal,
         model_cost,
         Research(boto3.resource("dynamodb").Table(os.environ["PROSPECTS_TABLE"])),
+        calls=_calls(),
     )
     for record in event["Records"]:
         message = json.loads(record["body"])
         with telemetry.operation(f"job.{message.get('job')}"):
             worker.run(message)
+
+
+def _calls() -> phone.Calls | None:
+    name = os.environ.get("CALLS_TABLE")
+    return phone.Calls(boto3.resource("dynamodb").Table(name)) if name else None
+
+
+def answer_phone(event: dict, context: Any) -> dict | None:
+    """Everything of a call: Amazon Connect starts it, Amazon Lex sends each turn, and
+    EventBridge says when it is over."""
+    calls = _calls()
+    if event.get("source") == "aws.connect":
+        call_id = event["detail"]["contactId"]
+        if calls.get(call_id):  # the instance can have calls that never came here
+            engine().enqueue({"job": "call_ended", "call_id": call_id}, call_id)
+        return None
+    chosen, now = operating_settings().current(), datetime.now(UTC)
+    if "Details" in event:
+        contact = event["Details"]["ContactData"]
+        if not chosen.phone_enabled:
+            return phone.connect_answer("no", "", record=False)
+        number = (contact.get("CustomerEndpoint") or {}).get("Address") or ""
+        if not calls.get(contact["ContactId"]):  # Connect asks again when it got no answer
+            started = now.isoformat(timespec="seconds")
+            calls.save(phone.Call(id=contact["ContactId"], number=number, started=started))
+        first = phone.notice(chosen.phone_notice, chosen.phone_notices, chosen.phone_record, number)
+        text = f"Thank you for calling {chosen.phone_company}. {first}"
+        return phone.connect_answer("yes", text, chosen.phone_record)
+    attributes = event["sessionState"].get("sessionAttributes") or {}
+    call = calls.get(attributes.get("contact_id") or "none")
+    if not call or call.ended or not chosen.phone_enabled:
+        return phone.lex_answer(event, "I will put you through to a person.", "person")
+    line = phone.Line(
+        connect(seconds=6),
+        Bedrock.from_env(os.environ, seconds=8),
+        calls,
+        chosen.phone_rules,
+        _write_for_call,
+        now,
+    )
+    text = line.turn(call, event.get("inputTranscript") or "")
+    return phone.lex_answer(event, text, call.ended, call.summary() if call.ended else "")
+
+
+def _write_for_call(call_id: str) -> str:
+    """The credential that writes is in another function. It takes only the id of the call."""
+    limits = Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1})
+    answer = boto3.client("lambda", config=limits).invoke(
+        FunctionName=os.environ["PHONE_WRITER"], Payload=json.dumps({"id": call_id})
+    )
+    if "FunctionError" in answer:
+        return "unknown"
+    return json.loads(answer["Payload"].read())["result"]
 
 
 def _proposal(proposal_id: str) -> dict:

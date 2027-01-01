@@ -4,6 +4,12 @@ mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
+  mock_resource "aws_cloudformation_stack" {
+    defaults = { outputs = { AliasArn = "arn:aws:lex:us-east-1:111122223333:bot-alias/BOT0000001/ALIAS00001" } }
+  }
+  mock_resource "aws_cloudwatch_event_rule" {
+    defaults = { arn = "arn:aws:events:us-east-1:111122223333:rule/phone-ended" }
+  }
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:us-east-1:111122223333:key/00000000-0000-0000-0000-000000000000" }
   }
@@ -479,5 +485,56 @@ run "only_the_jobs_read_stripe" {
   assert {
     condition     = jsondecode(module.schedules.messages["billing-check"]).job == "billing_check"
     error_message = "Nobody would compare anything."
+  }
+}
+
+run "nobody_answers_the_phone_unless_asked" {
+  assert {
+    condition     = length(module.phone) == 0 && !contains(keys(local.functions), "phone") && !contains(keys(local.tables), "calls")
+    error_message = "Without a phone there should be no flow, function or table for it."
+  }
+}
+
+run "the_one_that_talks_cannot_write" {
+  variables {
+    phone = {
+      instance_id = "00000000-0000-0000-0000-000000000001"
+      queue_id    = "00000000-0000-0000-0000-000000000002"
+    }
+  }
+  assert {
+    condition     = local.functions["phone"].secrets == ["salesforce-read"] && !contains(keys(local.functions["phone"].can), "StartApprovals")
+    error_message = "The function that talks to the caller only reads."
+  }
+  assert {
+    condition     = local.functions["phone-writer"].secrets == ["salesforce-write"] && local.functions["phone-writer"].can["ReadCalls"].actions == ["dynamodb:GetItem"]
+    error_message = "The function that writes reads what was confirmed, and cannot change it."
+  }
+  assert {
+    condition     = alltrue([for next in flatten(values(module.phone[0].steps)) : contains(keys(module.phone[0].steps), next)])
+    error_message = "A step of the flow goes to one that does not exist."
+  }
+  assert {
+    condition     = alltrue([for name in keys(module.phone[0].steps) : name == "voice" || contains(flatten(values(module.phone[0].steps)), name)])
+    error_message = "A step of the flow is never reached."
+  }
+}
+
+run "a_speech_model_needs_a_generative_voice" {
+  command = plan
+  variables {
+    phone = {
+      instance_id      = "00000000-0000-0000-0000-000000000001"
+      queue_id         = "00000000-0000-0000-0000-000000000002"
+      speech_model_arn = "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-sonic-v1:0"
+    }
+  }
+  expect_failures = [var.phone]
+}
+
+run "only_the_jobs_keep_prospects" {
+  assert {
+    condition     = [for name, function in local.functions : name if contains(keys(function.environment), "PROSPECTS_TABLE")] == ["jobs"]
+    error_message = "What was read about a company is kept by the jobs and nobody else."
   }
 }

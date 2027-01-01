@@ -15,10 +15,13 @@ _QUERY = re.compile(r"SELECT (?P<fields>.+?) FROM (?P<table>\w+)(?P<rest>.*)", r
 _STRING = re.compile(r"(?P<like>LIKE )?'(?P<body>(?:\\.|[^'\\])*)'", re.S)
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?\b")
 
+CREATED = "2026-12-28T15:00:00.000+0000"  # the moment in which the cases happen
+
 
 class SampleOrg:
     def __init__(self, records: Path = RECORDS):
         self.queries: list[str] = []
+        self.created = CREATED
         self._db = sqlite3.connect(":memory:", check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         for table, rows in json.loads(records.read_text()).items():
@@ -39,6 +42,18 @@ class SampleOrg:
         sql = f'SELECT {columns} FROM "{match["table"]}"{_to_sql(match["rest"])}'
         for row in self._db.execute(sql):
             yield _nest(dict(zip(fields, row, strict=True)))
+
+    def create(self, table: str, values: dict) -> None:
+        """Adds a record with the values that Salesforce puts by itself."""
+        first = self._db.execute(f'SELECT * FROM "{table}"').fetchone()
+        count = self._db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+        row = dict.fromkeys(first.keys()) | values
+        row |= {"Id": f"{first['Id'][:3]}{count + 900:012}AAA", "CreatedDate": self.created}
+        if table == "Case":
+            row |= {"CaseNumber": f"{count + 1000:08}", "IsClosed": False}
+        columns = ", ".join(f'"{name}"' for name in row)
+        marks = ", ".join("?" for _ in row)
+        self._db.execute(f'INSERT INTO "{table}" ({columns}) VALUES ({marks})', [*row.values()])
 
 
 def _to_sql(rest: str) -> str:

@@ -240,6 +240,41 @@ variable "stripe" {
   default     = false
 }
 
+variable "phone" {
+  description = <<-TEXT
+    Answer the phone with Amazon Connect. Null leaves it out. The instance and the queue already
+    exist, by their ids. speech_model_arn is a speech to speech model of Bedrock, like Nova Sonic.
+  TEXT
+  type = object({
+    instance_id      = string
+    queue_id         = string
+    voice            = optional(object({ name = string, engine = string }), { name = "Matthew", engine = "neural" })
+    speech_model_arn = optional(string)
+    memory_mb        = optional(number, 1024) # also decides the CPU, and somebody is waiting
+  })
+  default = null
+
+  validation {
+    condition     = var.phone == null ? true : alltrue([for id in [var.phone.instance_id, var.phone.queue_id] : can(regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", id))])
+    error_message = "phone.instance_id and phone.queue_id are the ids at the end of their ARNs."
+  }
+
+  validation {
+    condition     = var.phone == null ? true : contains(["standard", "neural", "long-form", "generative"], var.phone.voice.engine)
+    error_message = "phone.voice.engine must be standard, neural, long-form or generative."
+  }
+
+  validation {
+    condition     = try(var.phone.speech_model_arn, null) == null ? true : startswith(var.phone.speech_model_arn, "arn:aws:bedrock:") && var.phone.voice.engine == "generative"
+    error_message = "phone.speech_model_arn is the ARN of a Bedrock model, and it speaks with a generative voice."
+  }
+
+  validation {
+    condition     = var.phone == null ? true : var.phone.memory_mb >= 512 && var.phone.memory_mb <= 10240
+    error_message = "phone.memory_mb must be between 512 and 10240."
+  }
+}
+
 variable "look_for_cases_every" {
   description = "Minutes between two searches for new support cases."
   type        = number

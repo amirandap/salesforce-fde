@@ -13,12 +13,14 @@ def aws(monkeypatch):
     monkeypatch.setenv("PROPOSALS_TABLE", "proposals")
     monkeypatch.setenv("DELIVERIES_TABLE", "deliveries")
     monkeypatch.setenv("PROSPECTS_TABLE", "prospects")
+    monkeypatch.setenv("CALLS_TABLE", "calls")
     with mock_aws():
         database = boto3.resource("dynamodb")
         _table(database, "settings", scope="S", version="N")
         _table(database, "proposals", id="S")
         _table(database, "deliveries", id="S")
         _table(database, "prospects", id="S")
+        _table(database, "calls", id="S")
         yield
 
 

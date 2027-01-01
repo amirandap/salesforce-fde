@@ -2,7 +2,8 @@
 
 approvals  asks in Slack and reports the outcome
 decision   receives the click, the only one Slack can reach
-writer     the only one that can write to Salesforce
+writer     writes to Salesforce what someone approved
+phone_writer  the other one, only for what a caller said yes to
 archive    copies every step of a proposal to the audit bucket
 """
 
@@ -16,7 +17,7 @@ import boto3
 import httpx
 from boto3.dynamodb.types import TypeDeserializer
 
-from . import case_triage, changes, customer_email, deal_desk, prospects, telemetry
+from . import case_triage, changes, customer_email, deal_desk, phone, prospects, telemetry
 from .approvals import AlreadyDecided, Proposals, ask, read_click, report
 from .aws import email_of, operating_settings, with_secret
 from .client import SalesforceClient
@@ -118,6 +119,22 @@ def writer(event: dict, context: Any) -> dict:
         store.finish(event["id"], status, detail)
         record["result"] = status
         return {"status": status}
+
+
+def phone_writer(event: dict, context: Any) -> dict:
+    """Takes only the id of a call. What to write comes from the table, where the caller said
+    yes, and it can only be a case or a meeting of the contact who proved who they are."""
+    calls = phone.Calls(boto3.resource("dynamodb").Table(os.environ["CALLS_TABLE"]))
+    with telemetry.operation("phone_write") as record:
+        call = calls.get(event["id"])
+        if not call:
+            raise PermissionError("There is no such call")
+        client = SalesforceClient.from_settings(
+            lambda: Settings.from_env(with_secret(os.environ)), seconds=6
+        )
+        result = phone.write(client, call, operating_settings().current().phone_rules)
+        record["result"] = result.split()[0]
+        return {"result": result}
 
 
 def archive(event: dict, context: Any) -> None:

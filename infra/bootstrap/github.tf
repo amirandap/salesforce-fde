@@ -20,6 +20,12 @@ variable "github" {
   }
 }
 
+variable "answers_phone" {
+  description = "Whether any environment answers the phone. Lets the release manage Amazon Connect and Lex."
+  type        = bool
+  default     = false
+}
+
 variable "receives_mail" {
   description = "Let the roles that apply change the rules of SES that receive email. IAM cannot limit it to one rule."
   type        = bool
@@ -161,6 +167,8 @@ data "aws_iam_policy_document" "look" {
     sid = "ReadConfiguration"
     actions = [
       "athena:GetNamedQuery",
+      "cloudformation:DescribeStacks",
+      "cloudformation:GetTemplate",
       "athena:GetWorkGroup",
       "athena:ListTagsForResource",
       "bedrock:GetModelInvocationLoggingConfiguration",
@@ -182,10 +190,15 @@ data "aws_iam_policy_document" "look" {
       "dynamodb:DescribeTable",
       "dynamodb:DescribeTimeToLive",
       "dynamodb:ListTagsOfResource",
+      "connect:DescribeContactFlow",
+      "connect:ListLambdaFunctions",
       "ecr:DescribeRepositories",
       "ecr:GetLifecyclePolicy",
       "ecr:GetRepositoryPolicy",
       "ecr:ListTagsForResource",
+      "events:DescribeRule",
+      "events:ListTagsForResource",
+      "events:ListTargetsByRule",
       "firehose:DescribeDeliveryStream",
       "firehose:ListTagsForDeliveryStream",
       "glue:GetDatabase",
@@ -453,6 +466,54 @@ data "aws_iam_policy_document" "change" {
     resources = ["*"]
   }
 
+  # Connect writes in its own role which bots and functions it may call, in the name of whoever asks.
+  dynamic "statement" {
+    for_each = var.answers_phone ? [1] : []
+    content {
+      sid       = "LetConnectCallThem"
+      actions   = ["iam:PutRolePolicy"]
+      resources = ["arn:aws:iam::${var.aws_account_id}:role/aws-service-role/connect.amazonaws.com/AWSServiceRoleForAmazonConnect*"]
+    }
+  }
+
+  # The flow and the bot get their names from AWS, so this covers the ones of the whole region.
+  dynamic "statement" {
+    for_each = var.answers_phone ? [1] : []
+    content {
+      sid = "AnswerThePhone"
+      actions = [
+        "connect:AssociateBot",
+        "connect:AssociateLambdaFunction",
+        "connect:CreateContactFlow",
+        "connect:CreateIntegrationAssociation",
+        "connect:DeleteContactFlow",
+        "connect:DeleteIntegrationAssociation",
+        "connect:Describe*",
+        "connect:DisassociateBot",
+        "connect:DisassociateLambdaFunction",
+        "connect:List*",
+        "connect:TagResource",
+        "connect:UntagResource",
+        "connect:UpdateContactFlowContent",
+        "connect:UpdateContactFlowMetadata",
+        "lex:*",
+      ]
+      resources = ["arn:aws:connect:${local.here}:instance/*", "arn:aws:lex:${local.here}:bot/*", "arn:aws:lex:${local.here}:bot-alias/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.answers_phone ? [1] : []
+    content {
+      sid     = "AnswerThePhoneWithItsName"
+      actions = ["cloudformation:*", "events:*"]
+      resources = [
+        "arn:aws:cloudformation:${local.here}:stack/${var.name_prefix}-${each.key}-*",
+        "arn:aws:events:${local.here}:rule/${var.name_prefix}-${each.key}-*",
+      ]
+    }
+  }
+
   dynamic "statement" {
     for_each = var.receives_mail ? [1] : []
     content {
@@ -515,14 +576,14 @@ data "aws_iam_policy_document" "change" {
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values = [
+      values = concat([
         "codedeploy.amazonaws.com",
         "firehose.amazonaws.com",
         "lambda.amazonaws.com",
         "logs.amazonaws.com",
         "scheduler.amazonaws.com",
         "states.amazonaws.com",
-      ]
+      ], var.answers_phone ? ["lexv2.amazonaws.com"] : [])
     }
   }
 }

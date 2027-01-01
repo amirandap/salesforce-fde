@@ -1,5 +1,6 @@
 """The read-only questions a sales team asks about its CRM."""
 
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from . import soql
@@ -32,6 +33,10 @@ PROSPECT_FIELDS = {
         "YearStarted, CreatedDate"
     ),
 }
+CALLER_FIELDS = (
+    "Id, Name, Phone, MobilePhone, AccountId, Account.Name, Account.AccountNumber, "
+    "Account.BillingPostalCode, OwnerId, Owner.Name"
+)
 TASK_FIELDS = "Id, Subject, Status, Priority, ActivityDate, Owner.Name"
 
 
@@ -93,6 +98,32 @@ def find_contacts(client: SalesforceClient, email: str) -> list[dict]:
     """Everyone with exactly this address, and the account of each one."""
     where = [f"Email = {soql.text(email)}"]
     return _select(client, f"{CONTACT_FIELDS}, AccountId", "Contact", where, "Name ASC", 50)
+
+
+def find_contacts_by_phone(client: SalesforceClient, number: str) -> list[dict]:
+    """Everyone with this number, however it was typed: +1 (555) 010-0199 is 555.010.0199."""
+    digits = re.sub(r"\D", "", number)[-10:]
+    if len(digits) < 10:  # hidden, or too short to tell people apart
+        return []
+    # Typed numbers always keep the last four together. The rest is compared here.
+    like = soql.contains(digits[-4:])
+    where = [f"(Phone LIKE {like} OR MobilePhone LIKE {like})"]
+    found = _select(client, CALLER_FIELDS, "Contact", where, "Id ASC", None)
+    phones = ("Phone", "MobilePhone")
+    return [
+        one for one in found if any(digits in re.sub(r"\D", "", one[name] or "") for name in phones)
+    ]
+
+
+def find_contacts_by_account_number(client: SalesforceClient, number: str) -> list[dict]:
+    """The people of the accounts with these letters and digits, whatever is between them: AC104
+    also finds AC-104."""
+    signs = re.sub(r"[\W_]", "", number)[:20]
+    if len(signs) < 4:
+        return []
+    pattern = soql.text("%".join(signs))
+    where = [f"Account.AccountNumber LIKE {pattern}"]
+    return _select(client, CALLER_FIELDS, "Contact", where, "Id ASC", None)
 
 
 def list_opportunities(
@@ -181,6 +212,33 @@ def list_meetings(
     return _select(client, MEETING_FIELDS, "Event", where, "StartDateTime ASC", limit)
 
 
+def list_meetings_with(client: SalesforceClient, contact_id: str, start: datetime) -> list[dict]:
+    """The next meetings of one contact, in the next 60 days."""
+    where = [
+        f"WhoId = {soql.record_id(contact_id)}",
+        f"StartDateTime >= {_moment(start)}",
+        f"StartDateTime < {_moment(start + timedelta(days=60))}",
+        "IsAllDayEvent = false",
+        "IsChild = false",
+    ]
+    fields = "Id, StartDateTime, Owner.Name"
+    return _select(client, fields, "Event", where, "StartDateTime ASC", 20)
+
+
+def list_busy(
+    client: SalesforceClient, owner_id: str, start: datetime, end: datetime
+) -> list[dict]:
+    """What a person of the team has in their calendar, also what they were invited to."""
+    where = [
+        f"OwnerId = {soql.record_id(owner_id)}",
+        f"StartDateTime < {_moment(end)}",
+        f"EndDateTime > {_moment(start)}",
+        "ShowAs != 'Free'",
+    ]
+    fields = "Id, StartDateTime, EndDateTime, IsAllDayEvent"
+    return _select(client, fields, "Event", where, "StartDateTime ASC", None)
+
+
 def find_meeting(client: SalesforceClient, event_id: str) -> dict | None:
     where = [f"Id = {soql.record_id(event_id)}", *_REAL_MEETINGS]
     return next(iter(_select(client, MEETING_FIELDS, "Event", where, "StartDateTime ASC", 1)), None)
@@ -263,11 +321,17 @@ def get_case(client: SalesforceClient, case_id: str) -> dict:
     return found[0]
 
 
+def list_open_cases_of(client: SalesforceClient, contact_id: str) -> list[dict]:
+    where = [f"ContactId = {soql.record_id(contact_id)}", "IsClosed = false"]
+    fields = "Id, CaseNumber, Subject, CreatedDate"
+    return _select(client, fields, "Case", where, "CreatedDate DESC", 20)
+
+
 def list_of_contact(
     client: SalesforceClient, table: str, contact_id: str, since: datetime, fields: tuple[str, ...]
 ) -> list[dict]:
-    """Every task or case of a person created from `since` on, with its text."""
-    who = {"Task": "WhoId", "Case": "ContactId"}[table]
+    """Every task, meeting or case of a person created from `since` on, with its text."""
+    who = {"Task": "WhoId", "Event": "WhoId", "Case": "ContactId"}[table]
     where = [f"{who} = {soql.record_id(contact_id)}", f"CreatedDate >= {_moment(since)}"]
     return _select(client, ", ".join(("Id", *fields)), table, where, "CreatedDate ASC", None)
 

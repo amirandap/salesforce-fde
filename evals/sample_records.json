@@ -99,7 +99,12 @@
       "Title": "VP Operations",
       "Email": "contact1@example.com",
       "Phone": "+1 555 010 0001",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "MobilePhone": null,
+      "Account.AccountNumber": "AC-1041",
+      "Account.BillingPostalCode": "94107",
+      "OwnerId": "005000000000001AAA",
+      "Owner.Name": "Dana Ruiz"
     },
     {
       "Id": "003000000000002AAA",
@@ -108,7 +113,12 @@
       "Title": "IT Manager",
       "Email": "contact2@example.com",
       "Phone": "+1 555 010 0002",
-      "Account.Name": "Northwind Freight"
+      "Account.Name": "Northwind Freight",
+      "MobilePhone": null,
+      "Account.AccountNumber": "AC-1041",
+      "Account.BillingPostalCode": "94107",
+      "OwnerId": "005000000000001AAA",
+      "Owner.Name": "Dana Ruiz"
     },
     {
       "Id": "003000000000003AAA",
@@ -117,7 +127,12 @@
       "Title": "CFO",
       "Email": "contact3@example.com",
       "Phone": "+1 555 010 0003",
-      "Account.Name": "Harbor & Pine Hotels"
+      "Account.Name": "Harbor & Pine Hotels",
+      "MobilePhone": "(555) 010-0099",
+      "Account.AccountNumber": "AC-2207",
+      "Account.BillingPostalCode": "04101",
+      "OwnerId": "005000000000003AAA",
+      "Owner.Name": "Marcus Lee"
     },
     {
       "Id": "003000000000004AAA",
@@ -126,7 +141,12 @@
       "Title": "Owner",
       "Email": "contact4@example.com",
       "Phone": "+1 555 010 0004",
-      "Account.Name": "O'Dell Machining"
+      "Account.Name": "O'Dell Machining",
+      "MobilePhone": null,
+      "Account.AccountNumber": "AC-3318",
+      "Account.BillingPostalCode": "10003",
+      "OwnerId": "005000000000001AAA",
+      "Owner.Name": "Dana Ruiz"
     },
     {
       "Id": "003000000000005AAA",
@@ -135,7 +155,26 @@
       "Title": "Procurement Lead",
       "Email": "contact5@example.com",
       "Phone": "+1 555 010 0005",
-      "Account.Name": "Pinecrest Clinics"
+      "Account.Name": "Pinecrest Clinics",
+      "MobilePhone": null,
+      "Account.AccountNumber": "AC-3418",
+      "Account.BillingPostalCode": "10004",
+      "OwnerId": "005000000000002AAA",
+      "Owner.Name": "Priya Shah"
+    },
+    {
+      "Id": "003000000000006AAA",
+      "AccountId": "001000000000002AAA",
+      "Name": "Marcus Bell",
+      "Title": "Front Desk",
+      "Email": "contact6@example.com",
+      "Phone": "555.010.0099",
+      "Account.Name": "Harbor & Pine Hotels",
+      "MobilePhone": null,
+      "Account.AccountNumber": "AC-2207",
+      "Account.BillingPostalCode": "04101",
+      "OwnerId": "005000000000003AAA",
+      "Owner.Name": "Marcus Lee"
     }
   ],
   "Opportunity": [
@@ -251,7 +290,13 @@
       "Account.Name": "Northwind Freight",
       "Who.Name": "Elena Voss",
       "Owner.Name": "Dana Ruiz",
-      "Owner.Email": "dana.ruiz@example.com"
+      "Owner.Email": "dana.ruiz@example.com",
+      "WhoId": "003000000000001AAA",
+      "WhatId": "001000000000001AAA",
+      "OwnerId": "005000000000001AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     },
     {
       "Id": "00U000000000002AAA",
@@ -265,7 +310,13 @@
       "Account.Name": "Northwind Freight",
       "Who.Name": "Elena Voss",
       "Owner.Name": "Priya Shah",
-      "Owner.Email": "priya.shah@example.com"
+      "Owner.Email": "priya.shah@example.com",
+      "WhoId": null,
+      "WhatId": "001000000000001AAA",
+      "OwnerId": "005000000000002AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     },
     {
       "Id": "00U000000000003AAA",
@@ -279,7 +330,13 @@
       "Account.Name": "Harbor & Pine Hotels",
       "Who.Name": "Grace Osei",
       "Owner.Name": "Marcus Lee",
-      "Owner.Email": "marcus.lee@example.com"
+      "Owner.Email": "marcus.lee@example.com",
+      "WhoId": null,
+      "WhatId": "001000000000002AAA",
+      "OwnerId": "005000000000003AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     },
     {
       "Id": "00U000000000004AAA",
@@ -293,7 +350,13 @@
       "Account.Name": null,
       "Who.Name": null,
       "Owner.Name": "Dana Ruiz",
-      "Owner.Email": "dana.ruiz@example.com"
+      "Owner.Email": "dana.ruiz@example.com",
+      "WhoId": null,
+      "WhatId": null,
+      "OwnerId": "005000000000001AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     },
     {
       "Id": "00U000000000005AAA",
@@ -307,7 +370,13 @@
       "Account.Name": "Pinecrest Clinics",
       "Who.Name": null,
       "Owner.Name": "Priya Shah",
-      "Owner.Email": "priya.shah@example.com"
+      "Owner.Email": "priya.shah@example.com",
+      "WhoId": null,
+      "WhatId": "001000000000004AAA",
+      "OwnerId": "005000000000002AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     },
     {
       "Id": "00U000000000006AAA",
@@ -321,7 +390,13 @@
       "Account.Name": "Pinecrest Clinics",
       "Who.Name": "Hana Kim",
       "Owner.Name": "Priya Shah",
-      "Owner.Email": "priya.shah@example.com"
+      "Owner.Email": "priya.shah@example.com",
+      "WhoId": null,
+      "WhatId": "001000000000004AAA",
+      "OwnerId": "005000000000002AAA",
+      "ShowAs": "Busy",
+      "Description": null,
+      "CreatedDate": "2026-12-10T10:00:00.000+0000"
     }
   ],
   "Task": [

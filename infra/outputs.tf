@@ -65,6 +65,11 @@ output "model" {
   value       = var.model
 }
 
+output "phone_flow_id" {
+  description = "Flow of Amazon Connect to choose for the phone number."
+  value       = one(module.phone[*].flow_id)
+}
+
 output "mail_intake" {
   description = "Where the emails are kept, and the address for the push subscription of Pub/Sub."
   value = !local.mail ? null : {

@@ -121,6 +121,22 @@
     <label>Domains that are never the site of the company, one per line <textarea name="prospects_shared_sites" rows="3"></textarea></label>
   </fieldset>
   <fieldset>
+    <legend>Phone</legend>
+    <label class="switch"><input type="checkbox" name="phone_enabled"> Answer the phone: find the caller, tell them about their own account, open cases and book meetings</label>
+    <label>Channel for what happened in each call <input name="phone_channel" placeholder="C0123456789" autocomplete="off"></label>
+    <label>Name of the company, as it is said when answering <input name="phone_company" maxlength="80"></label>
+    <label>What is said first, so that the caller knows who they talk to <input name="phone_notice" maxlength="500" autocomplete="off"></label>
+    <label>Other words for some area codes, one per line <textarea name="phone_notices" data-lines rows="2" placeholder="213, 310, 415 = You are talking to an automated assistant. ..."></textarea></label>
+    <label class="switch"><input type="checkbox" name="phone_record"> Record the calls, and say it</label>
+    <label>What the caller has to know, besides their name <select name="phone_proof"><option value="account_number">Account number</option><option value="postal_code">Postal code, only from a phone that is in Salesforce</option></select></label>
+    <div class="row">
+      <label>First hour for meetings and people <select name="phone_first_hour"></select></label>
+      <label>Last hour <select name="phone_last_hour"></select></label>
+      <label>Minutes of a meeting <select name="phone_minutes" data-number><option>15</option><option>30</option><option>60</option></select></label>
+    </div>
+    <label>What to tell about a deal in each stage, one per line. The name of the stage is never said <textarea name="phone_stages" data-lines rows="3" placeholder="Negotiation/Review = We are finishing the contract"></textarea></label>
+  </fieldset>
+  <fieldset>
     <legend>Whether the drafts help</legend>
     <label class="switch"><input type="checkbox" name="results_enabled"> Post what became of the cases, with and without a draft, on the day and hour of the weekly reports</label>
     <label>Channel for these results <input name="results_channel" placeholder="C0123456789" autocomplete="off"></label>

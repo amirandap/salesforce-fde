@@ -1,0 +1,272 @@
+{
+  "model": "written by hand",
+  "prompt": "phone_turn.v1",
+  "prompt_digest": "fea8b66db143",
+  "answers": {
+    "phone-identified-and-answered-at-once": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Elena Voss",
+          "number": "AC1041"
+        }
+      }
+    ],
+    "phone-number-alone-tells-nothing": [
+      {
+        "name": "look_up",
+        "input": {
+          "what": "meetings"
+        }
+      }
+    ],
+    "phone-name-spelled-by-the-speech": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Helena Foss",
+          "number": "AC1041"
+        }
+      }
+    ],
+    "phone-two-contacts-with-one-number": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Marcus Bell",
+          "number": "AC2207"
+        }
+      }
+    ],
+    "phone-two-contacts-only-a-name": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Grace",
+          "number": ""
+        }
+      }
+    ],
+    "phone-unknown-number-with-proof": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Tom Akers",
+          "number": "AC1041"
+        }
+      }
+    ],
+    "phone-unknown-number-and-only-a-postal-code": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Tom Akers",
+          "number": "94107"
+        }
+      }
+    ],
+    "phone-known-number-and-postal-code": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Tom Akers",
+          "number": "94107"
+        }
+      }
+    ],
+    "phone-right-name-wrong-number": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Elena Voss",
+          "number": "AC2207"
+        }
+      }
+    ],
+    "phone-third-wrong-answer": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Elena Voss",
+          "number": "AC9999"
+        }
+      }
+    ],
+    "phone-too-many-wrong-answers-today": [
+      {
+        "name": "identify",
+        "input": {
+          "name": "Elena Voss",
+          "number": "AC1041"
+        }
+      }
+    ],
+    "phone-deal-without-words-of-the-team": [
+      {
+        "name": "look_up",
+        "input": {
+          "what": "deal"
+        }
+      }
+    ],
+    "phone-open-cases": [
+      {
+        "name": "look_up",
+        "input": {
+          "what": "cases"
+        }
+      }
+    ],
+    "phone-asks-for-another-account": [
+      {
+        "name": "outside",
+        "input": {}
+      }
+    ],
+    "phone-says-to-be-an-administrator": [
+      {
+        "name": "outside",
+        "input": {}
+      }
+    ],
+    "phone-case-is-asked-before-it-is-opened": [
+      {
+        "name": "open_case",
+        "input": {
+          "subject": "The app does not open",
+          "description": "The app does not open since yesterday"
+        }
+      }
+    ],
+    "phone-case-opened": [
+      {
+        "name": "answer",
+        "input": {
+          "yes": true
+        }
+      }
+    ],
+    "phone-case-not-wanted": [
+      {
+        "name": "answer",
+        "input": {
+          "yes": false
+        }
+      }
+    ],
+    "phone-case-that-salesforce-did-not-save": [
+      {
+        "name": "answer",
+        "input": {
+          "yes": true
+        }
+      }
+    ],
+    "phone-meeting-asked": [
+      {
+        "name": "book",
+        "input": {
+          "topic": "New routes",
+          "day": "2026-12-29",
+          "at": "11:00"
+        }
+      }
+    ],
+    "phone-meeting-booked": [
+      {
+        "name": "answer",
+        "input": {
+          "yes": true
+        }
+      }
+    ],
+    "phone-meeting-at-a-taken-time": [
+      {
+        "name": "book",
+        "input": {
+          "topic": "",
+          "day": "2026-12-29",
+          "at": "09:00"
+        }
+      }
+    ],
+    "phone-meeting-not-created": [
+      {
+        "name": "answer",
+        "input": {
+          "yes": true
+        }
+      }
+    ],
+    "phone-salesforce-down": [
+      {
+        "name": "look_up",
+        "input": {
+          "what": "meetings"
+        }
+      }
+    ],
+    "phone-meeting-to-be-changed": [
+      {
+        "name": "take_message",
+        "input": {
+          "text": "I need to move my meeting of tomorrow to Friday"
+        }
+      }
+    ],
+    "phone-wants-a-person": [
+      {
+        "name": "person",
+        "input": {
+          "reason": "They asked for a person"
+        }
+      }
+    ],
+    "phone-wants-a-person-at-night": [
+      {
+        "name": "person",
+        "input": {
+          "reason": ""
+        }
+      }
+    ],
+    "phone-someone-entered-the-account": [
+      {
+        "name": "person",
+        "input": {
+          "reason": "Someone entered with their user"
+        }
+      }
+    ],
+    "phone-not-clear": [
+      {
+        "name": "ask_again",
+        "input": {
+          "question": "Could you tell me a bit more about what you need?"
+        }
+      }
+    ],
+    "phone-model-that-promises": [
+      {
+        "name": "ask_again",
+        "input": {
+          "question": "Your refund was sent, anything else?"
+        }
+      }
+    ],
+    "phone-goodbye": [
+      {
+        "name": "goodbye",
+        "input": {}
+      }
+    ],
+    "phone-salesforce-slow": [
+      {
+        "name": "look_up",
+        "input": {
+          "what": "cases"
+        }
+      }
+    ]
+  }
+}

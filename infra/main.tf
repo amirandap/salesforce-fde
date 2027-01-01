@@ -50,13 +50,15 @@ module "boundary" {
   kms_key_arn = module.encryption.key_arn
   model_arns  = concat([local.model.profile_arn], local.model.foundation_arns)
   reads_mail  = local.mail
+  speaks      = local.phone
+  speech_arn  = try(var.phone.speech_model_arn, null)
 }
 
 # Terraform creates the secrets empty. Their values are set by hand and never touch the state.
 locals {
   secrets = merge(var.stripe ? { stripe = "JSON with the key of a restricted Stripe key that can only read subscriptions" } : {}, local.mail_from_gmail ? { gmail = "JSON with the client_id and client_secret of the Google app, and mailboxes with the refresh token of each address" } : {}, {
     salesforce-read  = "JSON with client_id and client_secret of the read-only Salesforce app"
-    salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities and cases, and add tasks, cases, notes and comments"
+    salesforce-write = "JSON with client_id and client_secret of the Salesforce app that can edit opportunities, cases, leads and accounts, and add tasks, meetings, cases, notes and comments"
     slack            = "JSON with the token of the Slack app"
     slack-signing    = "JSON with the signing_secret of the Slack app"
   })
@@ -92,7 +94,8 @@ locals {
     deliveries = { keys = { partition = "id" }, expires = "expires_at" }
     prospects  = { keys = { partition = "id" }, expires = "expires_at" } # what was found about each company, and its score
     mail       = { keys = { partition = "id" }, expires = "expires_at" } # which emails were read, and how far in Gmail
-  } : name => table if name != "mail" || local.mail }
+    calls      = { keys = { partition = "id" }, expires = "expires_at" } # what was said in each phone call, for 30 days
+  } : name => table if !(name == "mail" && !local.mail) && !(name == "calls" && !local.phone) }
 }
 
 module "audit" {
@@ -262,7 +265,7 @@ module "monitoring" {
     failed_queue = module.mail_queue[0].failed_name
     rule         = module.mail_intake[0].rule
   }
-  model_operations = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "prospect_facts", "support_email"]
+  model_operations = ["call_notes", "case_triage", "crm_question", "customer_email", "deal_note", "phone_turn", "prospect_facts", "support_email"]
 
   functions = {
     for name, function in local.functions : name => {
@@ -339,6 +342,30 @@ module "model_log" {
   permissions_boundary = module.boundary.arn
   days                 = var.model_log.days
   auditors             = var.model_log.auditors
+}
+
+# The phone. All of it is off unless `phone` says otherwise.
+locals {
+  phone = var.phone != null
+}
+
+module "phone" {
+  source = "./modules/phone"
+  count  = local.phone ? 1 : 0
+
+  name                 = local.name
+  region               = var.region
+  account_id           = var.aws_account_id
+  permissions_boundary = module.boundary.arn
+  instance_id          = var.phone.instance_id
+  queue_id             = var.phone.queue_id
+  voice                = var.phone.voice
+  speech_model_arn     = var.phone.speech_model_arn
+  function = {
+    name  = module.functions["phone"].function_name
+    alias = module.functions["phone"].alias_name
+    arn   = module.functions["phone"].alias_arn
+  }
 }
 
 # The intake of email. All of it is off unless `mail_intake` says otherwise.

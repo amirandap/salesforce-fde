@@ -94,7 +94,58 @@ locals {
     }
   } : name => function if name == "mail" ? local.mail : local.mail_from_gmail }
 
-  functions = merge(local.mail_functions, {
+  # The one that talks can only read. What the caller said yes to is written by the other one, that
+  # takes nothing but the id of the call.
+  phone_functions = { for name, function in {
+    phone = {
+      handler  = "functions.answer_phone"
+      settings = { memory_mb = try(var.phone.memory_mb, 0), timeout_seconds = 45, reserved_concurrency = -1 }
+      secrets  = ["salesforce-read"]
+      keys     = ["dynamodb", "sqs"]
+      environment = merge(local.salesforce, local.model_environment, {
+        SF_SECRET_ARN  = local.secret_arns["salesforce-read"]
+        CALLS_TABLE    = try(module.tables["calls"].name, null)
+        PHONE_WRITER   = "${local.phone_writer_arn}:live"
+        JOBS_QUEUE_URL = module.jobs_queue.url
+      })
+      can = merge({ for what, allowed in local.propose_with_the_model : what => allowed if what != "StartApprovals" }, {
+        ReadSettings = local.read_settings
+        KeepCalls = {
+          actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+          resources = [try(module.tables["calls"].arn, "")]
+        }
+        AskToWrite = {
+          actions   = ["lambda:InvokeFunction"]
+          resources = ["${local.phone_writer_arn}:live"]
+        }
+        QueueJobs = {
+          actions   = ["sqs:SendMessage"]
+          resources = [module.jobs_queue.arn]
+        }
+      })
+    }
+
+    phone-writer = {
+      handler  = "change_functions.phone_writer"
+      settings = var.change_functions
+      secrets  = ["salesforce-write"]
+      keys     = ["dynamodb"]
+      environment = merge(local.salesforce, {
+        SF_SECRET_ARN = local.secret_arns["salesforce-write"]
+        CALLS_TABLE   = try(module.tables["calls"].name, null)
+      })
+      can = {
+        ReadSettings = local.read_settings
+        ReadCalls = {
+          actions   = ["dynamodb:GetItem"]
+          resources = [try(module.tables["calls"].arn, "")]
+        }
+      }
+    }
+  } : name => function if local.phone }
+  phone_writer_arn = "arn:aws:lambda:${var.region}:${var.aws_account_id}:function:${local.name}-phone-writer"
+
+  functions = merge(local.mail_functions, local.phone_functions, {
     mcp = {
       handler  = "functions.mcp"
       settings = var.mcp_function
@@ -121,7 +172,7 @@ locals {
       settings = var.jobs_function
       secrets  = concat(["salesforce-read", "slack"], var.stripe ? ["stripe"] : [])
       keys     = ["dynamodb", "sqs"]
-      environment = merge(local.salesforce, local.model_environment, var.stripe ? { STRIPE_SECRET_ARN = local.secret_arns["stripe"] } : {}, {
+      environment = merge(local.salesforce, local.model_environment, var.stripe ? { STRIPE_SECRET_ARN = local.secret_arns["stripe"] } : {}, local.phone ? { CALLS_TABLE = module.tables["calls"].name } : {}, {
         SF_SECRET_ARN    = local.secret_arns["salesforce-read"]
         SLACK_SECRET_ARN = local.secret_arns["slack"]
         DELIVERIES_TABLE = module.tables["deliveries"].name
@@ -135,6 +186,12 @@ locals {
           actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
           resources = [module.tables["prospects"].arn]
         }
+        }, local.phone ? {
+        ReadCalls = {
+          actions   = ["dynamodb:GetItem"]
+          resources = [module.tables["calls"].arn]
+        }
+        } : {}, {
         # How each draft ended, and what the model cost. The action accepts no resource.
         ReadDecisions = {
           actions   = ["dynamodb:GetItem"]

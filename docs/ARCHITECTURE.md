@@ -2,8 +2,8 @@
 
 Status, nothing deployed yet:
 
-- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with the only writer, the settings page, the audit archive, call notes with Bedrock, questions from Slack, the history of evals and runs, releases with GitHub OIDC and CodeDeploy, traces, dashboard, alarms and a budget.
-- Off until asked for: the intake of email, the log of what the model reads and writes, and the budget, which needs an amount.
+- Written in `infra/`: sign in, the MCP server, the scheduled jobs, approvals with their writer, the settings page, the audit archive, call notes with Bedrock, questions from Slack, the history of evals and runs, releases with GitHub OIDC and CodeDeploy, traces, dashboard, alarms and a budget.
+- Off until asked for: the phone, the intake of email, the log of what the model reads and writes, and the budget, which needs an amount.
 
 ```mermaid
 flowchart LR
@@ -27,6 +27,8 @@ flowchart LR
   sched[EventBridge Scheduler] --> queue[SQS + DLQ] --> jobs[Lambda: jobs]
   jobs --> slack
   ses[SES or Gmail] -.-> mail[SQS + DLQ] -.-> intake[Lambda: mail] -.-> queue
+  call[Amazon Connect and Lex] -.-> phone[Lambda: phone] -.-> phonewriter[Lambda: phone writer] -.-> sf
+  phone -.-> queue
   ddb -- stream --> archiver[Lambda: archive] --> archive[(S3 Object Lock)]
   github[GitHub Actions] -- OIDC --> evals[Evals] --> bedrock
   evals --> history[(S3, Glue and Athena)]
@@ -40,15 +42,16 @@ flowchart LR
 | Service | Job |
 |---|---|
 | API Gateway and Cognito | OAuth protected MCP endpoint |
-| Lambda | MCP server, scheduled jobs and the only writer to Salesforce |
+| Lambda | MCP server, scheduled jobs and the writer to Salesforce |
 | Step Functions | Holds a proposed change until a person approves it |
-| DynamoDB | Settings with their history, proposals, and which messages were already sent |
+| DynamoDB | Settings with their history, proposals, which messages were already sent, what was read about each prospect, and the calls of the last 30 days |
 | S3 with Object Lock | Audit archive that cannot be edited |
 | EventBridge Scheduler and SQS | Weekly reports, meeting briefs, new cases, emails and questions, with retries and a dead letter queue |
 | Bedrock | Reads notes, emails, cases and questions. What it returns is checked before anyone sees it |
 | Secrets Manager and KMS | Salesforce and Slack credentials, encrypted with a customer key |
 | CloudWatch, X-Ray and SNS | Dashboard, alarms, and traces with the time the model and Salesforce took |
 | SES, SNS and S3 | Receive the emails of customers, if it is turned on, and keep them for days |
+| Amazon Connect and Lex | Take the calls and turn speech into text and back, if the phone is turned on |
 | Firehose | Copies every run from the logs to the history |
 | CodeDeploy | Canary releases with automatic rollback on alarms |
 | S3, Glue and Athena | History of the evals and of every run |
@@ -58,7 +61,7 @@ flowchart LR
 ## IAM
 
 - One role per function, scoped to named resources. The MCP server can read one secret, start approvals, call one model, write to its own log group and send traces. The jobs function can also read the Slack secret and use its queue.
-- Only the writer role can read the credential that allows Salesforce writes. The function that receives Slack clicks is open to the internet, so it holds no credential for either service.
+- Only the writer role can read the credential that allows Salesforce writes, and with the phone also its own writer. The function that receives Slack clicks is open to the internet, so it holds no credential for either service.
 - A permissions boundary on every role. A role can only do what both its policy and the boundary allow, so a mistake in one is not enough.
 - Each function can use the encryption key only through the services it needs.
 - The model is reachable only through its inference profile. The policy names both, and the model alone is refused.
@@ -124,6 +127,39 @@ The model, its price and its effort are Terraform parameters. The default is Cla
 - it stops at 1 MB or 10 seconds for a page and 45 seconds for a site, counted by the clock and not by the last byte
 
 The function that reads websites can read Salesforce and has no credential to write.
+
+## Phone
+
+```mermaid
+sequenceDiagram
+  participant C as Amazon Connect
+  participant L as Amazon Lex
+  participant P as Lambda phone
+  participant W as Lambda phone writer
+  C->>P: a call starts
+  P-->>C: notice, and whether to record
+  C->>L: talk
+  loop each turn
+    L->>P: what the caller said
+    P-->>L: what to say, and whether to go on
+  end
+  P->>W: id of the call, after a yes
+  W-->>P: saved, refused or unknown
+  C->>P: the call is over (EventBridge)
+  P->>P: one job in the queue
+```
+
+**What is used and why.** Connect holds the call, the queue and the recording. Lex turns speech into text and back, and has two intents that do nothing but pass the text on. The steps, the prompt and the sentences are in `phone.py`, where the evals and the tests can reach them.
+
+Amazon Connect also has its own AI agents, which call tools by themselves and need less code. They were left out because here the rules that matter, who may hear what and when something counts as done, have to hold whatever the model says. Nova Sonic can be the voice through Lex: it changes how the call sounds, and the steps stay the same.
+
+- **Two functions.** `phone` talks to a stranger and can only read. `phone-writer` has the credential and takes only the id of a call. It reads from the table what was confirmed, and can only create a case or a meeting for the contact who was identified.
+- **Written once.** The record carries the id of the call. Before creating and after a doubtful answer, it is looked for. What is not found is reported as not done.
+- **Wrong answers are counted by number and day**, so calling again does not start over.
+- **Every failure ends with a person**, or with a message when nobody is there. Each step of the flow has where to go when it fails, and a test checks that it exists.
+- **The bot is in CloudFormation**, inside Terraform, because the AWS provider has no alias for Lex V2. Its version is named after its content, so a change makes a new one.
+
+What was said is kept for 30 days in the `calls` table and in the Slack channel for as long as Slack keeps it. Recordings follow the rules of the instance.
 
 ## Receiving email
 

@@ -14,6 +14,18 @@ variable "reads_mail" {
   default     = false
 }
 
+variable "speaks" {
+  description = "Whether the phone is answered."
+  type        = bool
+  default     = false
+}
+
+variable "speech_arn" {
+  description = "Speech to speech model of the phone, if it uses one."
+  type        = string
+  default     = null
+}
+
 locals {
   here = "${var.region}:${var.account_id}"
 }
@@ -114,6 +126,24 @@ data "aws_iam_policy_document" "this" {
       sid       = "KeepMail"
       actions   = ["s3:GetObject", "s3:PutObject"]
       resources = ["arn:aws:s3:::${var.name}-mail-${var.account_id}/*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.speaks ? [1] : []
+    content {
+      sid       = "Speak"
+      actions   = ["polly:SynthesizeSpeech"]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.speech_arn == null ? [] : [1]
+    content {
+      sid       = "SpeakWithTheModel"
+      actions   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithBidirectionalStream"]
+      resources = [var.speech_arn]
     }
   }
 

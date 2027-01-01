@@ -31,6 +31,7 @@ Built around the problems that show up when an engineer sits next to a sales tea
 | Customer email | Turns an email of a customer into a proposed update, activity or case, or hands it to a person | Done, needs an intake |
 | Deal Desk | Drafts the internal deal note and saves it once approved | Done |
 | Ask Your CRM | Questions in Slack, answered with links to the records | Done |
+| Phone | Answers calls with Amazon Connect: finds the caller, tells them about their account, opens cases and books meetings | Done, needs a number |
 | Case Triage | Sorts new support cases and drafts the reply, for a person to approve | Done |
 
 All of them sit on one MCP server, so any MCP client can use them.
@@ -203,6 +204,22 @@ A site that is down is tried on three days. What was left out, and why, goes in 
 
 The credential that writes needs permission to edit leads and accounts.
 
+## Phone
+
+Answers the phone with Amazon Connect. It says from the start that it is an automated assistant, finds out who is calling, and then can tell them about their next meetings, their open deal and their open cases, open a case, book a meeting, take a message or put them through to a person.
+
+- **The model only chooses the step.** It reads what was said and picks one of ten: identify, look up, book and so on. Every sentence with a fact is written by the code, from Salesforce. The model never sees the account.
+- **The number is not proof.** The caller also says their name and the account number, or the postal code if the team prefers that and the phone is the one in Salesforce. Two contacts can share a phone, so the name decides. Three wrong answers in a call, or nine in a day from one number, go to a person.
+- **Nothing is done without a yes.** It reads back the case or the meeting and asks. It says that it is done only after finding it in Salesforce, and when it cannot, it says so and leaves a message for the team.
+- **Nobody waits in silence.** Salesforce and the model get a few seconds each, and the caller hears a phrase if it takes longer. If Salesforce does not answer, it takes a message.
+- **A person gets a summary** with the call: who it is, what was done and what they want. Outside the hours of the team it takes a message instead.
+
+When the call ends, Slack gets what happened and what was said. If call notes are on and the caller has a single open deal, what they said goes through [call notes](#call-notes), and a person approves the change.
+
+The settings page has the words of the notice, with others for the area codes you choose, whether calls are recorded, the hours, and what to tell about a deal in each stage. An area code says where a number was issued and not where the person is, so if any of your states asks for consent, use its notice for everyone.
+
+It only books on weekdays, in English, and does not move or cancel meetings: for that it takes a message. [How it is built](docs/ARCHITECTURE.md#phone) and [how to turn it on](#answering-the-phone).
+
 ## Support results
 
 Each week it posts what became of the cases that Case Triage saw, in groups: draft approved, draft rejected, draft not used and no draft. For each group it gives the cases, the median time to the first answer, how many were opened again and how many people came back with another case within 72 hours. It also gives drafts approved and rejected by topic, and what the model cost.
@@ -309,7 +326,7 @@ docker build --platform linux/amd64 --provenance=false -t "$repository:$TF_VAR_i
 docker push "$repository:$TF_VAR_image_tag"
 ```
 
-Create the rest and fill the secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can also edit opportunities, create and edit cases, create tasks, and add notes and comments.
+Create the rest and fill the secrets. The `secrets` output says what JSON each one expects. Use two Salesforce apps: one whose user can only read, and one whose user can also edit opportunities, create and edit cases, create tasks, and add notes and comments. For the phone, the second one also creates events.
 
 ```bash
 terraform -chdir=infra apply -var-file=environments/dev.tfvars
@@ -360,6 +377,29 @@ One of the two is enough. Then:
 Turn it on in that order. While emails are off in the page, one from SES waits in the failed queue for 14 days and an alarm says so. Send it again from there with the redrive of SQS. Gmail catches up alone. The releases from GitHub need the zip too, so commit it to your copy.
 
 With Temporal there is no intake: start the job `customer_email` from your own.
+
+### Answering the phone
+
+Off by default. You need an instance of Amazon Connect with contact events on, a queue with people, and a phone number. Creating the number is left out on purpose: it costs money each day and some countries ask for papers.
+
+```hcl
+phone = {
+  instance_id = "11111111-2222-3333-4444-555555555555"
+  queue_id    = "66666666-7777-8888-9999-000000000000"
+
+  # Optional: speech to speech with Nova Sonic instead of Lex and Polly. The model of your region.
+  # voice            = { name = "Matthew", engine = "generative" }
+  # speech_model_arn = "arn:aws:bedrock:us-east-1::foundation-model/<model>"
+}
+```
+
+1. If GitHub does the releases, apply the bootstrap with `TF_VAR_answers_phone=true`.
+2. Apply, and in the settings page write the name of the company and the channel, and turn it on. Until then the flow sends every call to the queue.
+3. In Amazon Connect, choose the flow of the `phone_flow_id` output for your number, and call it.
+
+The user that only reads needs contacts, accounts, opportunities, cases and events. To hear recordings, the instance needs its storage for them turned on.
+
+It has not taken a real call yet. The tests cover the conversation, the two functions, the flow and the template of the bot.
 
 ### With Temporal, without AWS
 

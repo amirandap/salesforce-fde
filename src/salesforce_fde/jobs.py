@@ -9,6 +9,7 @@ find_meetings, find_cases         look for what is new and queue one job for eac
 meeting_brief                     what to know before a meeting
 case_triage                       a support case to a proposal, or to a person
 customer_email                    an email to what it proposes, or to a person
+call_ended                        what happened in a phone call, and what it changes in the deal
 question                          a question in Slack, answered in its thread
 """
 
@@ -21,9 +22,11 @@ from zoneinfo import ZoneInfo
 from . import (
     billing,
     briefs,
+    call_notes,
     case_triage,
     crm,
     customer_email,
+    phone,
     pipeline,
     prospects,
     questions,
@@ -59,6 +62,7 @@ class Jobs:
     spent: Callable[[str, datetime, datetime], float | None] | None = None
     research: prospects.Research | None = None
     web: Web = open_page
+    calls: phone.Calls | None = None
 
     def run(self, message: dict) -> None:
         jobs = {
@@ -71,6 +75,7 @@ class Jobs:
             "find_meetings": self.find_meetings,
             "meeting_brief": self.meeting_brief,
             "customer_email": self.customer_email,
+            "call_ended": self.call_ended,
             "question": self.question,
             "find_cases": self.find_cases,
             "case_triage": self.case_triage,
@@ -296,6 +301,45 @@ class Jobs:
         self.deliveries.once(
             key, lambda: self.slack.post(chosen.emails_channel, text) if problems else None
         )
+
+    def call_ended(self, call_id: str) -> None:
+        """Nobody has to listen to the call again: what was done, what is pending and what was
+        said, and when it is about the only open deal, the change that it proposes."""
+        chosen, call = self.settings, self.calls.get(call_id)
+        if not chosen.phone_enabled or not call:
+            return
+        how = {"goodbye": "ended well", "person": "went to a person", "message": "left a message"}
+        lines = [f"*A phone call {how.get(call.ended, 'was cut')}*", escape(call.summary())]
+        if call.messages or not call.known:
+            lines.append(f"Number: {escape(call.number) or 'hidden'}")
+        said = escape(call.transcript())
+        lines.append(f"```{said[:2500]}```" if said else "Nothing was said")
+        text = "\n".join(lines)
+        if self.deliveries.once(
+            f"call {call_id}", lambda: self.slack.post(chosen.phone_channel, text)
+        ):
+            telemetry.report("phone", call.ended or "cut", calls=1, turns=len(call.turns) // 2)
+        if call.known and chosen.call_notes_enabled and self.workflow:
+            self._propose_from_call(call)
+
+    def _propose_from_call(self, call: phone.Call) -> None:
+        deals = crm.list_opportunities(self.salesforce, account_id=call.known.account_id)
+        key = f"call notes {call.id}"
+        if len(deals) != 1 or self.deliveries.has(key):
+            return
+        try:
+            reading = call_notes.propose(
+                self.salesforce,
+                self.model,
+                deals[0]["Id"],
+                call.transcript(),
+                "phone-call",
+                phone.NOTES,
+            )
+        except ValueError:  # the call changes nothing in the deal, like most of them
+            self.deliveries.once(key, lambda: None)
+            return
+        self.deliveries.once(key, lambda: self.workflow.start(reading["proposal"]))
 
     def find_cases(self, scheduled_at: str, every_minutes: int) -> None:
         if not self.settings.cases_enabled:

@@ -12,7 +12,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import billing, prospects, renewals, support_results
+from . import billing, phone, prospects, renewals, support_results
 from .customer_email import ROUTES
 from .pipeline import Rules
 
@@ -26,6 +26,7 @@ Domain = Annotated[str, Field(pattern=r"^(?i:[a-z0-9-]+(\.[a-z0-9-]+)+)$", max_l
 Address = Annotated[str, Field(pattern=r"^[^\s@=]+@[^\s@=]+$", max_length=320)]
 TopicLine = Annotated[str, Field(pattern=r"^[^>]{2,80}>[^>]{2,80}$")]
 Line = Annotated[str, Field(pattern=r"\w", max_length=200)]
+CallText = Annotated[str, Field(pattern=r"^[^=]{2,80}=\s*\S.*$", max_length=500)]
 # Many companies write one of these as their website. None of them says anything about the company.
 _SHARED = (
     "facebook.com instagram.com linkedin.com x.com youtube.com linktr.ee wa.me google.com "
@@ -43,6 +44,8 @@ _FORMS = {
     "prospects_countries": "Write words, with commas between ways to say the same",
     "prospects_avoid": "Write words, with commas between ways to say the same",
     "prospects_shared_sites": "Write only the domain, like facebook.com",
+    "phone_stages": "Write each one like this: Negotiation/Review = We are finishing the contract",
+    "phone_notices": "Write each one like this: 213, 310, 415 = What to say to them",
     "mail_own": "Write a whole address, like alerts@company.com",
 }
 
@@ -125,6 +128,22 @@ class Operating(BaseModel):
     prospects_size_points: int = Field(25, ge=0, le=100)
     prospects_shared_sites: list[Domain] = Field(default=_SHARED, max_length=200)
 
+    phone_enabled: bool = False
+    phone_channel: Channel | None = None
+    phone_company: str | None = Field(None, max_length=80)
+    phone_notice: str = Field(
+        "You are talking to an automated assistant, and it writes down what you say.",
+        min_length=20,
+        max_length=500,
+    )
+    phone_notices: list[CallText] = Field(default=[], max_length=60)
+    phone_record: bool = False
+    phone_proof: Literal["account_number", "postal_code"] = "account_number"
+    phone_first_hour: int = Field(9, ge=0, le=23)
+    phone_last_hour: int = Field(17, ge=0, le=23)
+    phone_minutes: Literal[15, 30, 60] = 30
+    phone_stages: list[CallText] = Field(default=[], max_length=30)
+
     idle_days: int = Field(14, ge=1, le=365)
     closing_days: int = Field(30, ge=1, le=365)
 
@@ -170,6 +189,17 @@ class Operating(BaseModel):
         )
 
     @property
+    def phone_rules(self) -> phone.Rules:
+        return phone.Rules(
+            self.timezone,
+            self.phone_proof,
+            self.phone_first_hour,
+            self.phone_last_hour,
+            self.phone_minutes,
+            tuple(self.phone_stages),
+        )
+
+    @property
     def offers(self) -> frozenset[str]:
         """The tools with a model that assistants get."""
         names = ("call_notes", "deal_notes")
@@ -202,7 +232,7 @@ def parse(values: dict) -> Operating:
     except ValidationError as error:
         raise InvalidSettings({str(e["loc"][0]): _hint(e) for e in error.errors()}) from None
     problems = {}
-    posting = "summary renewals billing briefs approvals emails cases results prospects"
+    posting = "summary renewals billing briefs approvals emails cases results prospects phone"
     for name in posting.split():
         if getattr(settings, f"{name}_enabled") and not getattr(settings, f"{name}_channel"):
             problems[f"{name}_channel"] = "Pick a channel before turning this on"
@@ -213,6 +243,10 @@ def parse(values: dict) -> Operating:
             problems[f"{name}_enabled"] = "Turn on proposed changes first"
     if settings.cases_enabled and not settings.cases_topics:
         problems["cases_topics"] = "Write at least one topic and its queue"
+    if settings.phone_enabled and not (settings.phone_company or "").strip():
+        problems["phone_company"] = "Write the name that the assistant says when it answers"
+    if settings.phone_first_hour >= settings.phone_last_hour:
+        problems["phone_last_hour"] = "It has to be later than the first one"
     if settings.prospects_enabled:
         problems |= _prospects_problems(settings)
     if problem := _routes_problem(settings.mail_routes):
