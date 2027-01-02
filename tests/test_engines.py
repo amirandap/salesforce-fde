@@ -160,13 +160,14 @@ def base(monkeypatch):
     monkeypatch.setenv("SLACK_TOKEN", "token")
     monkeypatch.setenv("SLACK_SIGNING_SECRET", SIGNING)
     database = boto3.resource("dynamodb")
-    for name in ("settings", "proposals", "deliveries"):
+    for name in ("settings", "proposals", "deliveries", "prospects"):
         monkeypatch.setenv(f"{name.upper()}_TABLE", name)
     for table in database.tables.all():
         table.delete()
     _table(database, "settings", scope="S", version="N")
     _table(database, "proposals", id="S")
     _table(database, "deliveries", id="S")
+    _table(database, "prospects", id="S")
     settings = {"approvals_enabled": True, "approvals_channel": "C0APPROVE1"}
     operating_settings().save({**settings, "approvers": ["U0APPROVER", "U0SECOND01"]}, 0, "ana")
 
